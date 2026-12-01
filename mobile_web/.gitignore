@@ -1,0 +1,24 @@
+﻿# Secrets & local env
+.env
+*.pem
+*.key
+
+# Go binaries & build artifacts
+backend/bin/
+backend/*.exe
+
+# Flutter / Dart / Android / iOS build artifacts
+mobile_web/.dart_tool/
+mobile_web/.flutter-plugins
+mobile_web/.flutter-plugins-dependencies
+mobile_web/.packages
+mobile_web/build/
+mobile_web/android/.gradle/
+mobile_web/android/local.properties
+mobile_web/ios/Pods/
+mobile_web/ios/.symlinks/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
