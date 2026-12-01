@@ -1,0 +1,309 @@
+[
+  {
+    "organization": "AKC",
+    "sport": "conformation",
+    "code": "CH",
+    "name": "Champion",
+    "is_prefix": true,
+    "prerequisite_code": null,
+    "requirements": {
+      "points_required": 15,
+      "majors_required": 2,
+      "min_unique_judges": 3,
+      "min_major_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "conformation",
+    "code": "GCH",
+    "name": "Grand Champion",
+    "is_prefix": true,
+    "prerequisite_code": "CH",
+    "requirements": {
+      "points_required": 25,
+      "majors_required": 3,
+      "min_unique_judges": 3,
+      "min_major_judges": 3,
+      "must_defeat_ch_count": 1
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "conformation",
+    "code": "GCHB",
+    "name": "Grand Champion Bronze",
+    "is_prefix": true,
+    "prerequisite_code": "GCH",
+    "requirements": {
+      "points_required": 100
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "agility",
+    "code": "NA",
+    "name": "Novice Agility",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 85,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "agility",
+    "code": "OA",
+    "name": "Open Agility",
+    "is_prefix": false,
+    "prerequisite_code": "NA",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 85,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "agility",
+    "code": "AX",
+    "name": "Agility Excellent",
+    "is_prefix": false,
+    "prerequisite_code": "OA",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 100,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "agility",
+    "code": "MX",
+    "name": "Master Agility Excellent",
+    "is_prefix": false,
+    "prerequisite_code": "AX",
+    "requirements": {
+      "legs_required": 10,
+      "min_score": 100
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "agility",
+    "code": "MACH",
+    "name": "Master Agility Champion",
+    "is_prefix": true,
+    "prerequisite_code": "MX",
+    "requirements": {
+      "double_qs_required": 20,
+      "speed_points_required": 750
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "rally",
+    "code": "RN",
+    "name": "Rally Novice",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 70,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "rally",
+    "code": "RA",
+    "name": "Rally Advanced",
+    "is_prefix": false,
+    "prerequisite_code": "RN",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 70,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "rally",
+    "code": "RE",
+    "name": "Rally Excellent",
+    "is_prefix": false,
+    "prerequisite_code": "RA",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 70,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "rally",
+    "code": "RM",
+    "name": "Rally Master",
+    "is_prefix": false,
+    "prerequisite_code": "RE",
+    "requirements": {
+      "legs_required": 10,
+      "min_score": 70
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "rally",
+    "code": "RACH",
+    "name": "Rally Champion",
+    "is_prefix": true,
+    "prerequisite_code": "RM",
+    "requirements": {
+      "triple_qs_required": 20,
+      "championship_points_required": 300
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "obedience",
+    "code": "CD",
+    "name": "Companion Dog",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 170,
+      "min_unique_judges": 3
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "obedience",
+    "code": "CDX",
+    "name": "Companion Dog Excellent",
+    "is_prefix": false,
+    "prerequisite_code": "CD",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 170,
+      "min_unique_judges": 3
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "obedience",
+    "code": "UD",
+    "name": "Utility Dog",
+    "is_prefix": false,
+    "prerequisite_code": "CDX",
+    "requirements": {
+      "legs_required": 3,
+      "min_score": 170,
+      "min_unique_judges": 3
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "scent_work",
+    "code": "SCN",
+    "name": "Scent Work Container Novice",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "legs_required": 3,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "scent_work",
+    "code": "SCA",
+    "name": "Scent Work Container Advanced",
+    "is_prefix": false,
+    "prerequisite_code": "SCN",
+    "requirements": {
+      "legs_required": 3,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "scent_work",
+    "code": "SCE",
+    "name": "Scent Work Container Excellent",
+    "is_prefix": false,
+    "prerequisite_code": "SCA",
+    "requirements": {
+      "legs_required": 3,
+      "min_unique_judges": 2
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "fast_cat",
+    "code": "BCAT",
+    "name": "Basic Coursing Ability Test",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "points_required": 150
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "fast_cat",
+    "code": "DCAT",
+    "name": "Double Coursing Ability Test",
+    "is_prefix": false,
+    "prerequisite_code": "BCAT",
+    "requirements": {
+      "points_required": 500
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "fast_cat",
+    "code": "FCAT",
+    "name": "Fast Coursing Ability Test",
+    "is_prefix": false,
+    "prerequisite_code": "DCAT",
+    "requirements": {
+      "points_required": 1000
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "therapy",
+    "code": "THD",
+    "name": "AKC Therapy Dog",
+    "is_prefix": false,
+    "prerequisite_code": null,
+    "requirements": {
+      "visits_required": 50
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "therapy",
+    "code": "THDA",
+    "name": "AKC Therapy Dog Advanced",
+    "is_prefix": false,
+    "prerequisite_code": "THD",
+    "requirements": {
+      "visits_required": 100
+    }
+  },
+  {
+    "organization": "AKC",
+    "sport": "therapy",
+    "code": "THDD",
+    "name": "AKC Therapy Dog Distinguished",
+    "is_prefix": false,
+    "prerequisite_code": "THDA",
+    "requirements": {
+      "visits_required": 400
+    }
+  }
+]

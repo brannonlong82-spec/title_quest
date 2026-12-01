@@ -1,0 +1,20 @@
+[
+  { "division": "Division 1 (New England)", "breed": "Australian Shepherd", "sex": "M", "pts_1": 2, "pts_2": 5, "pts_3": 8, "pts_4": 11, "pts_5": 15, "year": 2026 },
+  { "division": "Division 1 (New England)", "breed": "Australian Shepherd", "sex": "F", "pts_1": 2, "pts_2": 6, "pts_3": 10, "pts_4": 14, "pts_5": 19, "year": 2026 },
+  { "division": "Division 2 (Mid-Atlantic)", "breed": "Australian Shepherd", "sex": "M", "pts_1": 2, "pts_2": 6, "pts_3": 10, "pts_4": 15, "pts_5": 21, "year": 2026 },
+  { "division": "Division 2 (Mid-Atlantic)", "breed": "Australian Shepherd", "sex": "F", "pts_1": 2, "pts_2": 7, "pts_3": 12, "pts_4": 17, "pts_5": 24, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Australian Shepherd", "sex": "M", "pts_1": 2, "pts_2": 5, "pts_3": 9, "pts_4": 13, "pts_5": 18, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Australian Shepherd", "sex": "F", "pts_1": 2, "pts_2": 6, "pts_3": 11, "pts_4": 15, "pts_5": 21, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Golden Retriever", "sex": "M", "pts_1": 2, "pts_2": 8, "pts_3": 15, "pts_4": 22, "pts_5": 30, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Golden Retriever", "sex": "F", "pts_1": 2, "pts_2": 9, "pts_3": 17, "pts_4": 25, "pts_5": 34, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Labrador Retriever", "sex": "M", "pts_1": 2, "pts_2": 7, "pts_3": 13, "pts_4": 19, "pts_5": 26, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Labrador Retriever", "sex": "F", "pts_1": 2, "pts_2": 8, "pts_3": 15, "pts_4": 22, "pts_5": 30, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Border Collie", "sex": "M", "pts_1": 2, "pts_2": 4, "pts_3": 6, "pts_4": 9, "pts_5": 12, "year": 2026 },
+  { "division": "Division 4 (Midwest)", "breed": "Border Collie", "sex": "F", "pts_1": 2, "pts_2": 4, "pts_3": 7, "pts_4": 10, "pts_5": 14, "year": 2026 },
+  { "division": "Division 5 (Southwest)", "breed": "Australian Shepherd", "sex": "M", "pts_1": 2, "pts_2": 6, "pts_3": 10, "pts_4": 14, "pts_5": 19, "year": 2026 },
+  { "division": "Division 5 (Southwest)", "breed": "Australian Shepherd", "sex": "F", "pts_1": 2, "pts_2": 7, "pts_3": 12, "pts_4": 16, "pts_5": 22, "year": 2026 },
+  { "division": "Division 7 (Pacific Northwest)", "breed": "Australian Shepherd", "sex": "M", "pts_1": 2, "pts_2": 5, "pts_3": 9, "pts_4": 13, "pts_5": 18, "year": 2026 },
+  { "division": "Division 7 (Pacific Northwest)", "breed": "Australian Shepherd", "sex": "F", "pts_1": 2, "pts_2": 6, "pts_3": 11, "pts_4": 15, "pts_5": 20, "year": 2026 },
+  { "division": "ALL", "breed": "DEFAULT", "sex": "M", "pts_1": 2, "pts_2": 5, "pts_3": 8, "pts_4": 12, "pts_5": 16, "year": 2026 },
+  { "division": "ALL", "breed": "DEFAULT", "sex": "F", "pts_1": 2, "pts_2": 5, "pts_3": 9, "pts_4": 13, "pts_5": 18, "year": 2026 }
+]
