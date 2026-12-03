@@ -6,6 +6,7 @@ import (
 "log"
 "net/http"
 "os"
+	"github.com/joho/godotenv"
 "path/filepath"
 "strconv"
 "strings"
@@ -27,6 +28,7 @@ memoryUsers = map[string]models.User{} // keyed by lowercase email
 )
 
 func main() {
+	_ = godotenv.Load()
 ctx := context.Background()
 
 rulesDir := os.Getenv("RULES_DATA_DIR")
@@ -88,7 +90,7 @@ PasswordHash: hash,
 FullName:     strings.TrimSpace(req.FullName),
 KennelName:   strings.TrimSpace(req.KennelName),
 AKCDivision:  strings.TrimSpace(req.AKCDivision),
-Tier:         "free",
+Tier:         "beta",
 CreatedAt:    time.Now(),
 }
 
@@ -159,7 +161,8 @@ return
 }
 
 w.Header().Set("Content-Type", "application/json")
-json.NewEncoder(w).Encode(models.AuthResponse{Token: token, User: user})
+user.Tier = normalizeBetaTier(user.Tier)
+	json.NewEncoder(w).Encode(models.AuthResponse{Token: token, User: user})
 })
 
 // 3. Validate Current Session (/me)
@@ -198,7 +201,8 @@ return
 }
 
 w.Header().Set("Content-Type", "application/json")
-json.NewEncoder(w).Encode(user)
+user.Tier = normalizeBetaTier(user.Tier)
+	json.NewEncoder(w).Encode(user)
 })
 
 // AKC Rules & Roadmaps
@@ -252,7 +256,7 @@ json.NewEncoder(w).Encode(map[string]any{
 })
 
 // Ringside Quick-Log
-mux.HandleFunc("POST /api/v1/logs", func(w http.ResponseWriter, r *http.Request) {
+mux.HandleFunc("POST /api/v1/logs/demo", func(w http.ResponseWriter, r *http.Request) {
 var req models.ShowLog
 if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 http.Error(w, err.Error(), http.StatusBadRequest)
@@ -302,9 +306,29 @@ json.NewEncoder(w).Encode(map[string]any{
 })
 
 registerTrialRoutes(mux)
+	registerOCRRoutes(mux)
+	registerRegistryImportRoutes(mux)
+	registerHeatTrackerRoutes(mux)
+	registerLitterBuyerRoutes(mux)
+	registerPasswordResetRoutes(mux, repo)
+	registerDogRoutes(mux, repo)
+	registerTierRoutes(mux, repo)
+	registerBillingRoutes(mux, repo)
 
-	log.Println("Title Quest Go API listening on http://localhost:8080")
-log.Fatal(http.ListenAndServe(":8080", corsMiddleware(mux)))
+	port := os.Getenv("PORT")
+if port == "" {
+port = "8080"
+}
+log.Printf("Title Quest Go API listening on :%s", port)
+log.Fatal(http.ListenAndServe(":"+port, corsMiddleware(mux)))
+}
+
+func normalizeBetaTier(tier string) string {
+t := strings.ToLower(strings.TrimSpace(tier))
+if isBetaTierEnabled() && (t == "" || t == "free" || t == "trial") {
+return "beta"
+}
+return t
 }
 
 func corsMiddleware(next http.Handler) http.Handler {

@@ -5,6 +5,7 @@ import (
 "flag"
 "log"
 "os"
+	"github.com/joho/godotenv"
 "path/filepath"
 "strings"
 "time"
@@ -14,6 +15,7 @@ import (
 )
 
 func main() {
+	_ = godotenv.Load()
 interval := flag.Duration("interval", 0, "Optional polling interval (e.g. 6h). 0 runs once and exits.")
 flag.Parse()
 

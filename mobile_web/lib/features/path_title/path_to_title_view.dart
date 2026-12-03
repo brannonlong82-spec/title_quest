@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../core/api_client.dart';
 
 class ShowHistoryItem {
+  final String id;
   final String eventName;
   final String dateLabel;
   final String className;
@@ -10,6 +12,7 @@ class ShowHistoryItem {
   final String notes;
 
   ShowHistoryItem({
+    this.id = '',
     required this.eventName,
     required this.dateLabel,
     required this.className,
@@ -20,14 +23,28 @@ class ShowHistoryItem {
   });
 }
 
+class _ReqNode {
+  final String label;
+  final bool isFinished;
+  final ShowHistoryItem? linkedEvent;
+
+  _ReqNode({
+    required this.label,
+    required this.isFinished,
+    this.linkedEvent,
+  });
+}
+
 class PathToTitleView extends StatefulWidget {
   final List<dynamic> dogs;
   final int selectedDogIdx;
   final ValueChanged<int> onSelectDog;
-  final Map<String, dynamic>? roadmap;
+  final JsonObj? roadmap;
   final bool loadingRoadmap;
   final Map<String, List<ShowHistoryItem>> historyByDogId;
   final VoidCallback onOpenQuickLog;
+  final Future<void> Function(String logId)? onDeleteLog;
+  final VoidCallback onFindEvent;
 
   const PathToTitleView({
     super.key,
@@ -38,6 +55,8 @@ class PathToTitleView extends StatefulWidget {
     required this.loadingRoadmap,
     required this.historyByDogId,
     required this.onOpenQuickLog,
+    this.onDeleteLog,
+    required this.onFindEvent,
   });
 
   @override
@@ -45,8 +64,81 @@ class PathToTitleView extends StatefulWidget {
 }
 
 class _PathToTitleViewState extends State<PathToTitleView> {
-  bool _hasCertificatePinned = true;
   bool _watermarkFreePro = false;
+
+  List<_ReqNode> _buildRequirementNodes(dynamic dog, List<ShowHistoryItem> history) {
+    final isConf = dog.activeSport == 'conformation';
+    if (isConf) {
+      return [
+        _ReqNode(
+          label: 'Major 1',
+          isFinished: dog.majorsEarned >= 1,
+          linkedEvent: history.isNotEmpty ? history.first : null,
+        ),
+        _ReqNode(
+          label: 'Major 2',
+          isFinished: dog.majorsEarned >= 2,
+          linkedEvent: history.length > 1 ? history[1] : null,
+        ),
+        _ReqNode(
+          label: '${dog.requiredCount} Points',
+          isFinished: dog.earned >= dog.requiredCount,
+          linkedEvent: history.isNotEmpty ? history.first : null,
+        ),
+        _ReqNode(
+          label: '3 Judges',
+          isFinished: dog.judges.length >= 3,
+          linkedEvent: history.isNotEmpty ? history.first : null,
+        ),
+      ];
+    }
+
+    final total = (dog.requiredCount as int).clamp(1, 5);
+    return List.generate(total, (i) {
+      final finished = i < (dog.earned as int);
+      return _ReqNode(
+        label: 'Req ${i + 1}',
+        isFinished: finished,
+        linkedEvent: finished && i < history.length ? history[i] : (finished && history.isNotEmpty ? history.first : null),
+      );
+    });
+  }
+
+  void _showEventDetailsDialog(dynamic dog, _ReqNode node) {
+    final ev = node.linkedEvent;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.verified, color: Colors.green),
+            const SizedBox(width: 8),
+            Expanded(child: Text('${dog.callName} • ${node.label}', style: const TextStyle(fontSize: 17))),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ev?.eventName ?? 'Verified AKC Event', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 6),
+            Text('Date: ${ev?.dateLabel ?? "Completed"}'),
+            Text('Class: ${ev?.className ?? dog.activeSport.toUpperCase()}'),
+            Text('Judge: ${ev?.judgeName ?? (dog.judges.isNotEmpty ? dog.judges.first : "AKC Judge")}'),
+            const SizedBox(height: 10),
+            Chip(
+              backgroundColor: Colors.amber.shade200,
+              label: Text(ev?.resultBadge ?? 'Requirement Met', style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
 
   void _showTitleBragModal(dynamic dog) {
     final isConf = dog.activeSport == 'conformation';
@@ -68,7 +160,6 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                // Shareable Brag Card Preview
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
@@ -79,7 +170,6 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 6))],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,22 +188,16 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: Colors.black),
                             ),
                           ),
-                          Text(
-                            dog.socialHandle,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
+                          Text(dog.socialHandle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
                         ],
                       ),
                       const SizedBox(height: 16),
                       Text(
                         dog.callName.toUpperCase(),
-                        style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.1),
+                        style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w900),
                       ),
-                      Text(
-                        dog.registeredName,
-                        style: const TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                      const SizedBox(height: 18),
+                      Text(dog.registeredName, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      const SizedBox(height: 16),
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
@@ -123,26 +207,22 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            _bragStat(isConf ? '${dog.earned}/${dog.requiredCount}' : '${dog.earned}/${dog.requiredCount}', isConf ? 'POINTS' : 'LEGS'),
+                            _bragStat('${dog.earned}/${dog.requiredCount}', isConf ? 'POINTS' : 'LEGS'),
                             _bragStat(isConf ? '${dog.majorsEarned}/2' : '${dog.judges.length}', isConf ? 'MAJORS' : 'JUDGES'),
                             _bragStat('${dog.showsEntered}', 'SHOWS'),
                           ],
                         ),
                       ),
                       if (!_watermarkFreePro) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         const Align(
                           alignment: Alignment.centerRight,
-                          child: Text(
-                            'Tracked with Title Quest',
-                            style: TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic),
-                          ),
+                          child: Text('Tracked with Title Quest', style: TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic)),
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
                 SwitchListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -150,7 +230,6 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                   value: _watermarkFreePro,
                   onChanged: (v) => setDialogState(() => _watermarkFreePro = v),
                 ),
-                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
@@ -181,11 +260,24 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     );
   }
 
+  Widget _buildConnector(bool active) {
+    return Container(
+      width: 44,
+      height: 4,
+      margin: const EdgeInsets.only(top: 46),
+      decoration: BoxDecoration(
+        color: active ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1),
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dog = widget.dogs[widget.selectedDogIdx];
-    final isConf = dog.activeSport == 'conformation';
     final history = widget.historyByDogId[dog.id] ?? [];
+    final reqNodes = _buildRequirementNodes(dog, history);
+    final allFinished = reqNodes.every((n) => n.isFinished);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -208,10 +300,10 @@ class _PathToTitleViewState extends State<PathToTitleView> {
         ),
         const SizedBox(height: 12),
 
-        // Top Milestone & "The Grind" Header Card
+        // Horizontal Path to Title Node Track (Dog -> Req 1 -> Req 2 -> Req 3 -> Goal)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -222,11 +314,13 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${dog.callName} → ${dog.targetName} (${dog.targetCode})',
+                            '${dog.callName} — Path to ${dog.targetCode}',
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                           ),
-                          const SizedBox(height: 2),
-                          Text(dog.registeredName, style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                          Text(
+                            '${dog.registeredName} • ${dog.showsEntered} Shows Entered',
+                            style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                          ),
                         ],
                       ),
                     ),
@@ -237,20 +331,131 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                LinearProgressIndicator(
-                  value: (dog.earned / dog.requiredCount).clamp(0.0, 1.0),
-                  minHeight: 10,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _metricPill(isConf ? '${dog.earned}/${dog.requiredCount}' : '${dog.earned}/${dog.requiredCount}', isConf ? 'Points' : 'Legs'),
-                    _metricPill(isConf ? '${dog.majorsEarned}/2' : '${dog.judges.length}/2', isConf ? 'Majors' : 'Judges'),
-                    _metricPill('${dog.showsEntered}', 'Shows Entered'),
-                  ],
+                const SizedBox(height: 20),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // START NODE: DOG
+                        SizedBox(
+                          width: 90,
+                          child: Column(
+                            children: [
+                              Text(dog.callName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                              const SizedBox(height: 8),
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundColor: const Color(0xFF1E3A8A),
+                                child: Text(
+                                  dog.callName[0],
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text('Start', style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
+                            ],
+                          ),
+                        ),
+
+                        // REQUIREMENT NODES
+                        for (final node in reqNodes) ...[
+                          _buildConnector(node.isFinished),
+                          SizedBox(
+                            width: 128,
+                            child: Column(
+                              children: [
+                                Text(
+                                  node.label,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                                ),
+                                const SizedBox(height: 8),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(24),
+                                  onTap: node.isFinished
+                                      ? () => _showEventDetailsDialog(dog, node)
+                                      : widget.onFindEvent,
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: node.isFinished ? const Color(0xFF16A34A) : Colors.white,
+                                      border: Border.all(
+                                        color: node.isFinished ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+                                        width: 3,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      node.isFinished ? Icons.check : Icons.search,
+                                      color: node.isFinished ? Colors.white : const Color(0xFF475569),
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  node.isFinished ? 'Finished' : 'Incomplete',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: node.isFinished ? const Color(0xFF15803D) : Colors.deepOrange.shade700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: node.isFinished
+                                      ? () => _showEventDetailsDialog(dog, node)
+                                      : widget.onFindEvent,
+                                  child: Text(
+                                    node.isFinished ? 'Click here to\nview event' : 'Click here to\nfind an event',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 11, decoration: TextDecoration.underline),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+
+                        // END NODE: GOAL
+                        _buildConnector(allFinished),
+                        SizedBox(
+                          width: 96,
+                          child: Column(
+                            children: [
+                              Text('Goal: ${dog.targetCode}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                              const SizedBox(height: 8),
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: allFinished ? Colors.amber.shade400 : Colors.amber.shade50,
+                                  border: Border.all(color: Colors.amber.shade800, width: 3),
+                                ),
+                                child: Icon(Icons.emoji_events, color: Colors.amber.shade900, size: 22),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                dog.targetName,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.blueGrey),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -258,86 +463,15 @@ class _PathToTitleViewState extends State<PathToTitleView> {
         ),
         const SizedBox(height: 12),
 
-        // Official AKC Title Certificate Slot
-        Card(
-          child: ListTile(
-            leading: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.amber.shade100,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.amber.shade700),
-              ),
-              child: Icon(Icons.verified, color: Colors.amber.shade900),
-            ),
-            title: Text(
-              _hasCertificatePinned ? 'AKC Prerequisite Certificate Verified' : 'Pin Official AKC Certificate',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-            ),
-            subtitle: Text(
-              _hasCertificatePinned
-                  ? 'Scanned via OCR • Tap to view or replace certificate PDF/photo'
-                  : 'Upload certificate when it arrives in the mail (2–6 weeks)',
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: IconButton(
-              icon: const Icon(Icons.document_scanner_outlined),
-              onPressed: () {
-                setState(() => _hasCertificatePinned = !_hasCertificatePinned);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Certificate slot updated!')),
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Pre-Programmed AKC Prerequisite Roadmap
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('AKC Prerequisite Roadmap', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                if (widget.loadingRoadmap)
-                  const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
-                else if (widget.roadmap != null && widget.roadmap!['steps'] != null)
-                  ...(widget.roadmap!['steps'] as List<dynamic>).asMap().entries.map((entry) {
-                    final idx = entry.key;
-                    final step = entry.value as Map<String, dynamic>;
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        radius: 15,
-                        backgroundColor: const Color(0xFF1E3A8A),
-                        child: Text('${idx + 1}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      ),
-                      title: Text('${step['code']} — ${step['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('Rules: ${step['requirements']}'),
-                    );
-                  })
-                else
-                  const Text('Connect Go API to load live AKC prerequisite steps.'),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Chronological Show & Photo Timeline
+        // Chronological Show & Trial Timeline
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Show & Trial Timeline', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text('Logged Events & Certificates', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             TextButton.icon(
               onPressed: widget.onOpenQuickLog,
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('Add Show'),
+              label: const Text('Log Show'),
             ),
           ],
         ),
@@ -345,7 +479,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text('No shows logged yet for this dog. Tap + Log to record a result!'),
+              child: Text('No shows logged yet for this dog. Tap + Log Show to record a result!'),
             ),
           )
         else
@@ -369,22 +503,6 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                 ),
               )),
       ],
-    );
-  }
-
-  Widget _metricPill(String val, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Text(val, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A))),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w600)),
-        ],
-      ),
     );
   }
 }

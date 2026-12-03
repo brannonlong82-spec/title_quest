@@ -1,2 +1,6 @@
-2026/12/01-06:23:16.669 2dac Creating DB C:\Users\admin\AppData\Local\Temp\flutter_tools.bcdb1275\flutter_tools_chrome_device.1f2188af\Default\shared_proto_db since it was missing.
-2026/12/01-06:23:17.251 2dac Reusing MANIFEST C:\Users\admin\AppData\Local\Temp\flutter_tools.bcdb1275\flutter_tools_chrome_device.1f2188af\Default\shared_proto_db/MANIFEST-000001
+2026/12/03-10:26:39.762 2768 Reusing MANIFEST C:\Users\admin\AppData\Local\Temp\flutter_tools.97fc8ea6\flutter_tools_chrome_device.603dcbe6\Default\shared_proto_db/MANIFEST-000001
+2026/12/03-10:26:39.762 2768 Recovering log #10
+2026/12/03-10:26:39.762 2768 Reusing old log C:\Users\admin\AppData\Local\Temp\flutter_tools.97fc8ea6\flutter_tools_chrome_device.603dcbe6\Default\shared_proto_db/000010.log 
+2026/12/03-10:26:39.763 2768 Delete type=0 #3
+2026/12/03-10:26:39.763 2768 Delete type=0 #4
+2026/12/03-10:26:39.763 2768 Delete type=0 #7

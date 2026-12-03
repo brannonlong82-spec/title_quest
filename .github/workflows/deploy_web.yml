@@ -1,0 +1,48 @@
+name: Deploy Title Quest Web to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies & build Flutter Web
+        working-directory: mobile_web
+        run: |
+          flutter pub get
+          flutter build web --release \
+            --base-href "/title_quest/" \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }}
+
+      - name: Configure SPA 404 fallback for GitHub Pages
+        run: cp mobile_web/build/web/index.html mobile_web/build/web/404.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile_web/build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

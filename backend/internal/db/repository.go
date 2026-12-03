@@ -137,3 +137,24 @@ result = append(result, l)
 }
 return result, rows.Err()
 }
+func (r *Repository) UpdateUserPassword(ctx context.Context, email, passwordHash string) error {
+_, err := r.pool.Exec(ctx,
+`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE LOWER(email) = LOWER($2)`,
+passwordHash, strings.TrimSpace(email),
+)
+return err
+}
+func (r *Repository) UpdateUserTier(ctx context.Context, userID uuid.UUID, tier string) (models.User, error) {
+var u models.User
+query := `
+UPDATE users
+SET tier = $1::subscription_tier, updated_at = NOW()
+WHERE id = $2
+RETURNING id, email, password_hash, full_name, COALESCE(kennel_name, ''),
+          COALESCE(akc_division, ''), tier::text, created_at
+`
+err := r.pool.QueryRow(ctx, query, strings.ToLower(strings.TrimSpace(tier)), userID).Scan(
+&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.KennelName, &u.AKCDivision, &u.Tier, &u.CreatedAt,
+)
+return u, err
+}

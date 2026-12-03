@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/api_client.dart';
+import 'puppy_buyer_crm_sheet.dart';
 
 class ExpenseEntry {
   final String dogName;
@@ -31,6 +33,7 @@ class SharedMember {
 }
 
 class KennelView extends StatefulWidget {
+  final TitleQuestApi api;
   final Map<String, dynamic> currentUser;
   final List<dynamic> dogs;
   final void Function({
@@ -46,6 +49,7 @@ class KennelView extends StatefulWidget {
   final VoidCallback onSignOut;
 
   const KennelView({
+    required this.api,
     super.key,
     required this.currentUser,
     required this.dogs,
@@ -167,6 +171,31 @@ class _KennelViewState extends State<KennelView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF065F46),
+                  minimumSize: const Size(double.infinity, 46),
+                ),
+                onPressed: () {
+                  final kName = (widget.currentUser['kennel_name'] ?? '').toString().isNotEmpty
+                      ? widget.currentUser['kennel_name'].toString()
+                      : 'Title Quest Kennels';
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    builder: (_) => PuppyBuyerCrmSheet(
+                      api: widget.api,
+                      kennelName: kName,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.cake_outlined),
+                label: const Text('Puppy Buyers, Birthday & Holiday Cards'),
+              ),
                 const Text('Add New Dog to Roster', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 TextField(controller: callCtrl, decoration: const InputDecoration(labelText: 'Call Name (e.g., Maverick)', border: OutlineInputBorder(), isDense: true)),
@@ -585,22 +614,48 @@ class _KennelViewState extends State<KennelView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Subscription Plan & Tier Preview', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Subscription Plan & Tier Preview',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFA7F3D0)),
+                      ),
+                      child: const Text(
+                        '100% AD-FREE',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
                 const Text(
-                  'Free: 1 Dog + 2 OCR scans/mo • Silver (\$12/yr): 3 Dogs + 15 scans/mo • Gold (\$29.99/yr): Unlimited',
-                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                  r'• 30-Day Trial ($0): Up to 2 Dogs + 3 trial OCR scans' '\n'
+                  r'• Basic ($9.99/yr): 1 Dog + 5 OCR scans/mo + unlimited photos' '\n'
+                  r'• Silver ($4.99/mo or $49.99/yr): Up to 4 Dogs + Health/OFA Vault + Auto-Fill Entry PDFs + 20 scans/mo' '\n'
+                  r'• Gold ($8.99/mo or $79.99/yr): Unlimited Dogs + Show Day Live + Breeder/Litter & Expense Suite',
+                  style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF334155)),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: 'free', label: Text('Free (1 Dog)')),
-                      ButtonSegment(value: 'silver', label: Text('Silver (3 Dogs)')),
+                      ButtonSegment(value: 'basic', label: Text('Basic (1 Dog)')),
+                      ButtonSegment(value: 'silver', label: Text('Silver (4 Dogs)')),
                       ButtonSegment(value: 'gold', label: Text('Gold (∞)')),
                     ],
-                    selected: {_activeTier},
+                    selected: {
+                      (_activeTier == 'silver' || _activeTier == 'gold') ? _activeTier : 'basic'
+                    },
                     onSelectionChanged: (s) => setState(() => _activeTier = s.first),
                   ),
                 ),
