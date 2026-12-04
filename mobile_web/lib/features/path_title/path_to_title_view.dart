@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import 'show_event_album_dialog.dart';
 import '../../models/dog_profile.dart';
 
 class ShowHistoryItem {
@@ -74,6 +75,7 @@ class PathToTitleView extends StatefulWidget {
 
 class _PathToTitleViewState extends State<PathToTitleView> {
   bool _watermarkFreePro = false;
+  final Map<String, Map<String, int>> _albumCountsByDogId = {};
   final Map<String, List<Map<String, dynamic>>> _goalsByDogId = {};
   final Map<String, Map<String, dynamic>> _activeGoalByDogId = {};
   String _loadedDogId = '';
@@ -106,6 +108,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     final idx = widget.selectedDogIdx.clamp(0, widget.dogs.length - 1);
     final dog = widget.dogs[idx];
     final dogId = dog.id.toString();
+    if (!_albumCountsByDogId.containsKey(dogId)) { _refreshAlbumCounts(dogId); }
     if (_loadedDogId == dogId && _goalsByDogId.containsKey(dogId)) return;
     _loadedDogId = dogId;
 
@@ -408,40 +411,84 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     return perfNodes;
   }
 
-  void _showEventDetailsDialog(dynamic dog, _ReqNode node) {
-    final ev = node.linkedEvent;
-    showDialog(
+  String _logKeyForEvent(ShowHistoryItem? ev, String fallbackTitle) {
+    if (ev != null && ev.id.isNotEmpty) return ev.id;
+    final String name = (ev?.eventName ?? fallbackTitle).trim();
+    final String date = (ev?.dateLabel ?? 'Completed').trim();
+    return '${name}_$date'.replaceAll(RegExp(r'\s+'), '_');
+  }
+
+  Future<void> _refreshAlbumCounts(String dogId) async {
+    final TitleQuestApi? api = widget.api;
+    if (api == null || dogId.isEmpty) return;
+    try {
+      final List<JsonObj> allItems = await api.fetchShowAlbum(dogId);
+      final Map<String, int> counts = <String, int>{};
+      for (final JsonObj it in allItems) {
+        final String k = (it['log_key'] ?? '').toString();
+        if (k.isNotEmpty) {
+          counts[k] = (counts[k] ?? 0) + 1;
+        }
+      }
+      if (mounted) {
+        setState(() => _albumCountsByDogId[dogId] = counts);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openHistoryEventCard(dynamic dog, ShowHistoryItem item) async {
+    final String dogId = (dog.id ?? '').toString();
+    final String logKey = _logKeyForEvent(item, item.eventName);
+
+    await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.verified, color: Colors.green),
-            const SizedBox(width: 8),
-            Expanded(child: Text('${dog.callName} • ${node.label}', style: const TextStyle(fontSize: 17))),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(ev?.eventName ?? 'Verified AKC Event', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            const SizedBox(height: 6),
-            Text('Date: ${ev?.dateLabel ?? "Completed"}'),
-            Text('Class: ${ev?.className ?? dog.activeSport.toUpperCase()}'),
-            Text('Judge: ${ev?.judgeName ?? (dog.judges.isNotEmpty ? dog.judges.first : "AKC Judge")}'),
-            const SizedBox(height: 10),
-            Chip(
-              backgroundColor: Colors.amber.shade200,
-              label: Text(ev?.resultBadge ?? 'Requirement Met', style: const TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
+      builder: (_) => ShowEventAlbumDialog(
+        api: widget.api,
+        dogId: dogId,
+        dogCallName: (dog.callName ?? 'Dog').toString(),
+        nodeTitle: item.eventName,
+        eventName: item.eventName,
+        dateLabel: item.dateLabel,
+        className: item.className,
+        judgeName: item.judgeName.isNotEmpty ? item.judgeName : 'AKC Judge',
+        resultBadge: item.resultBadge,
+        notes: item.notes,
+        isMajorOrQ: item.isMajorOrQ,
+        logKey: logKey,
       ),
     );
+    await _refreshAlbumCounts(dogId);
+  }
+
+  Future<void> _showEventDetailsDialog(dynamic dog, _ReqNode node) async {
+    final ShowHistoryItem? ev = node.linkedEvent;
+    if (ev != null) {
+      await _openHistoryEventCard(dog, ev);
+      return;
+    }
+    final String dogId = (dog.id ?? '').toString();
+    final String eventName = 'Verified AKC Event';
+    final String logKey = _logKeyForEvent(null, node.label);
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ShowEventAlbumDialog(
+        api: widget.api,
+        dogId: dogId,
+        dogCallName: (dog.callName ?? 'Dog').toString(),
+        nodeTitle: node.label,
+        eventName: eventName,
+        dateLabel: 'Completed',
+        className: dog.activeSport.toString().toUpperCase(),
+        judgeName: (dog.judges is Iterable && (dog.judges as Iterable).isNotEmpty)
+            ? (dog.judges as Iterable).first.toString()
+            : 'AKC Judge',
+        resultBadge: 'Requirement Met',
+        isMajorOrQ: node.isFinished,
+        logKey: logKey,
+      ),
+    );
+    await _refreshAlbumCounts(dogId);
   }
 
   void _showTitleBragModal(dynamic dog, String activeCode) {
@@ -897,11 +944,20 @@ class _PathToTitleViewState extends State<PathToTitleView> {
             ),
             const SizedBox(height: 12),
 
-            // Chronological Show & Trial Timeline
+            // Chronological Show & Trial Timeline (Tappable for both Majors & Minors)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Logged Events & Certificates', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Logged Events & Certificates', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(
+                      'Tap any major or minor show to review details, photos & certificates',
+                      style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                    ),
+                  ],
+                ),
                 TextButton.icon(
                   onPressed: widget.onOpenQuickLog,
                   icon: const Icon(Icons.add, size: 18),
@@ -909,6 +965,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             if (history.isEmpty)
               const Card(
                 child: Padding(
@@ -917,57 +974,132 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                 ),
               )
             else
-              ...history.map(
-                (item) => Card(
+              ...history.map((ShowHistoryItem item) {
+                final String dId = (dog.id ?? '').toString();
+                final String itemKey = _logKeyForEvent(item, item.eventName);
+                final int albumCount = _albumCountsByDogId[dId]?[itemKey] ?? 0;
+
+                return Card(
                   margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: item.isMajorOrQ ? Colors.green.shade100 : Colors.blueGrey.shade100,
-                      child: Icon(
-                        item.isMajorOrQ ? Icons.emoji_events : Icons.pets,
-                        color: item.isMajorOrQ ? Colors.green.shade800 : Colors.blueGrey.shade700,
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(item.eventName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    subtitle: Text('${item.dateLabel} • ${item.className} • Judge ${item.judgeName}'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Chip(
-                          backgroundColor: item.isMajorOrQ ? Colors.amber.shade200 : Colors.grey.shade200,
-                          label: Text(item.resultBadge, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                        ),
-                        if (widget.onDeleteLog != null && item.id.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Delete log',
-                            icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade400),
-                            onPressed: () async {
-                              final ok = await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('Delete Show Log?'),
-                                  content: Text('Remove "${item.eventName}" from this dog\'s history?'),
-                                  actions: [
-                                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('Delete'),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openHistoryEventCard(dog, item),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: item.isMajorOrQ ? Colors.green.shade100 : Colors.blueGrey.shade100,
+                            child: Icon(
+                              item.isMajorOrQ ? Icons.emoji_events : Icons.pets,
+                              color: item.isMajorOrQ ? Colors.green.shade800 : Colors.blueGrey.shade700,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.eventName,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${item.dateLabel} • ${item.className} • Judge ${item.judgeName}',
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                ),
+                                if (item.notes.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.notes.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, color: Colors.blueGrey, fontStyle: FontStyle.italic),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: albumCount > 0 ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: albumCount > 0 ? const Color(0xFF93C5FD) : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 13,
+                                      color: albumCount > 0 ? const Color(0xFF1E3A8A) : const Color(0xFF475569),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      albumCount > 0 ? 'Album ($albumCount)' : 'Show Card',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: albumCount > 0 ? const Color(0xFF1E3A8A) : const Color(0xFF475569),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              );
-                              if (ok == true) {
-                                await widget.onDeleteLog!(item.id);
-                              }
-                            },
+                              ),
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: item.isMajorOrQ ? Colors.amber.shade200 : Colors.grey.shade200,
+                                label: Text(
+                                  item.resultBadge,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                                ),
+                              ),
+                              if (widget.onDeleteLog != null && item.id.isNotEmpty)
+                                IconButton(
+                                  tooltip: 'Delete log',
+                                  icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade400),
+                                  onPressed: () async {
+                                    final bool? ok = await showDialog<bool>(
+                                      context: context,
+                                      builder: (BuildContext ctx) => AlertDialog(
+                                        title: const Text('Delete Show Log?'),
+                                        content: Text('Remove "${item.eventName}" from this dog\'s history?'),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () => Navigator.pop(ctx, false),
+                                            child: const Text('Cancel'),
+                                          ),
+                                          FilledButton(
+                                            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                                            onPressed: () => Navigator.pop(ctx, true),
+                                            child: const Text('Delete'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (ok == true) {
+                                      await widget.onDeleteLog!(item.id);
+                                    }
+                                  },
+                                ),
+                            ],
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ],
         ),
       ),
