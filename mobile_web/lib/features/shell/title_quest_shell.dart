@@ -117,7 +117,23 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       final rawDogs = (data['dogs'] as List<dynamic>? ?? []);
       final rawLogsMap = (data['logs_by_dog'] as Map<String, dynamic>? ?? {});
 
-      final loadedDogs = rawDogs.map((d) => DogProfile.fromJson(d as JsonObj)).toList();
+            final loadedDogs = rawDogs.map((d) => DogProfile.fromJson(d as JsonObj)).toList();
+      try {
+        final extrasMap = await _api.fetchAllDogExtras();
+        for (final dog in loadedDogs) {
+          final ex = extrasMap[dog.id];
+          if (ex is Map) {
+            final photo = (ex['profile_photo_url'] ?? '').toString();
+            final handle = (ex['social_handle'] ?? '').toString();
+            final rawSoc = ex['socials'];
+            if (photo.isNotEmpty) dog.profilePhotoUrl = photo;
+            if (handle.isNotEmpty) dog.socialHandle = handle;
+            if (rawSoc is Map) {
+              dog.socials = rawSoc.map((k, v) => MapEntry(k.toString(), v.toString()));
+            }
+          }
+        }
+      } catch (_) {}
       final loadedHistory = <String, List<ShowHistoryItem>>{};
 
       rawLogsMap.forEach((dogId, listDyn) {
@@ -230,7 +246,17 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       builder: (_) => DogFormSheet(
         onSave: (payload) async {
           final messenger = ScaffoldMessenger.of(context);
-          await _api.createDog(payload);
+                    final created = await _api.createDog(payload);
+          final createdId = (created['id'] ?? '').toString();
+          if (createdId.isNotEmpty) {
+            try {
+              await _api.updateDogExtras(createdId, {
+                'profile_photo_url': payload['profile_photo_url'] ?? '',
+                'social_handle': payload['social_handle'] ?? '',
+                'socials': payload['socials'] ?? {},
+              });
+            } catch (_) {}
+          }
           await _loadRosterFromSupabase();
           messenger.showSnackBar(
             SnackBar(content: Text('Added ${payload['call_name']} to Supabase!')),
@@ -251,7 +277,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         existingDog: dog.toJson(),
         onSave: (payload) async {
           final messenger = ScaffoldMessenger.of(context);
-          await _api.updateDog(dog.id, payload);
+                    await _api.updateDog(dog.id, payload);
+          try {
+            await _api.updateDogExtras(dog.id, {
+              'profile_photo_url': payload['profile_photo_url'] ?? '',
+              'social_handle': payload['social_handle'] ?? '',
+              'socials': payload['socials'] ?? {},
+            });
+          } catch (_) {}
           await _loadRosterFromSupabase();
           messenger.showSnackBar(
             SnackBar(content: Text('Updated ${payload['call_name']}')),

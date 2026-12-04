@@ -637,4 +637,25 @@ class TitleQuestApi {
     );
     if (res.statusCode >= 400) throw Exception(res.body);
   }
+
+  Future<Map<String, dynamic>> fetchAllDogExtras() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/dogs-extras'),
+      headers: _headers,
+    );
+    if (res.statusCode >= 400) return {};
+    final decoded = jsonDecode(res.body) as JsonObj;
+    return (decoded['extras'] as Map<String, dynamic>?) ?? {};
+  }
+
+  Future<void> updateDogExtras(String dogId, JsonObj payload) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/dogs/$dogId/extras'),
+      headers: _headers,
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to save dog photo & socials');
+    }
+  }
 }

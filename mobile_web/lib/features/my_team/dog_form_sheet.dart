@@ -1,5 +1,15 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import '../import/file_bytes_reader.dart';
+
+class SportTitleOption {
+  final String code;
+  final String name;
+  final int requiredCount;
+  const SportTitleOption(this.code, this.name, this.requiredCount);
+}
 
 class DogFormSheet extends StatefulWidget {
   final JsonObj? existingDog;
@@ -25,17 +35,24 @@ class _DogFormSheetState extends State<DogFormSheet> {
   late final TextEditingController _akcNumCtrl;
   late final TextEditingController _microchipCtrl;
   late final TextEditingController _ofaCtrl;
-  late final TextEditingController _socialCtrl;
-  late final TextEditingController _targetCodeCtrl;
-  late final TextEditingController _targetNameCtrl;
+  late final TextEditingController _photoUrlCtrl;
+  late final TextEditingController _socialHandleCtrl;
+  late final TextEditingController _instagramCtrl;
+  late final TextEditingController _facebookCtrl;
+  late final TextEditingController _tiktokCtrl;
+  late final TextEditingController _youtubeCtrl;
+  late final TextEditingController _websiteCtrl;
   late final TextEditingController _reqCountCtrl;
 
   String _sex = 'F';
   String _sport = 'conformation';
+  String _selectedTitleCode = 'CH';
+  String _photoDataOrUrl = '';
+  bool _showSocialLinks = false;
   bool _saving = false;
   String? _error;
 
-  static const _sports = [
+  static const List<(String, String)> _sports = [
     ('conformation', 'Conformation'),
     ('agility', 'Agility'),
     ('rally', 'Rally'),
@@ -45,15 +62,74 @@ class _DogFormSheetState extends State<DogFormSheet> {
     ('therapy', 'Therapy'),
   ];
 
-  static const _goalPresets = {
-    'conformation': ('CH', 'Champion', 15),
-    'agility': ('OA', 'Open Agility', 3),
-    'rally': ('RE', 'Rally Excellent', 3),
-    'obedience': ('CD', 'Companion Dog', 3),
-    'scent_work': ('SWN', 'Scent Work Novice', 3),
-    'fast_cat': ('BCAT', 'BCAT (150 pts)', 150),
-    'therapy': ('THD', 'Therapy Dog (50 visits)', 50),
+  static const Map<String, List<SportTitleOption>> _titlesBySport = {
+    'conformation': [
+      SportTitleOption('CH', 'Champion', 15),
+      SportTitleOption('GCH', 'Grand Champion', 25),
+      SportTitleOption('GCHB', 'Grand Champion Bronze', 100),
+      SportTitleOption('GCHS', 'Grand Champion Silver', 200),
+      SportTitleOption('GCHG', 'Grand Champion Gold', 400),
+      SportTitleOption('GCHP', 'Grand Champion Platinum', 800),
+    ],
+    'agility': [
+      SportTitleOption('NA', 'Novice Agility', 3),
+      SportTitleOption('OA', 'Open Agility', 3),
+      SportTitleOption('AX', 'Agility Excellent', 3),
+      SportTitleOption('MX', 'Master Agility Excellent', 10),
+      SportTitleOption('MACH', 'Master Agility Champion', 20),
+      SportTitleOption('PACH', 'Preferred Agility Champion', 20),
+    ],
+    'rally': [
+      SportTitleOption('RN', 'Rally Novice', 3),
+      SportTitleOption('RI', 'Rally Intermediate', 3),
+      SportTitleOption('RA', 'Rally Advanced', 3),
+      SportTitleOption('RE', 'Rally Excellent', 3),
+      SportTitleOption('RM', 'Rally Master', 10),
+      SportTitleOption('RACH', 'Rally Champion', 20),
+    ],
+    'obedience': [
+      SportTitleOption('BN', 'Beginner Novice', 3),
+      SportTitleOption('CD', 'Companion Dog', 3),
+      SportTitleOption('CDX', 'Companion Dog Excellent', 3),
+      SportTitleOption('UD', 'Utility Dog', 3),
+      SportTitleOption('UDX', 'Utility Dog Excellent', 10),
+      SportTitleOption('OTCH', 'Obedience Trial Champion', 100),
+    ],
+    'scent_work': [
+      SportTitleOption('SCN', 'Scent Work Container Novice', 3),
+      SportTitleOption('SIN', 'Scent Work Interior Novice', 3),
+      SportTitleOption('SEN', 'Scent Work Exterior Novice', 3),
+      SportTitleOption('SWN', 'Scent Work Novice', 3),
+      SportTitleOption('SCA', 'Scent Work Container Advanced', 3),
+      SportTitleOption('SWA', 'Scent Work Advanced', 3),
+      SportTitleOption('SCE', 'Scent Work Container Excellent', 3),
+      SportTitleOption('SWE', 'Scent Work Excellent', 3),
+      SportTitleOption('SWM', 'Scent Work Master', 3),
+    ],
+    'fast_cat': [
+      SportTitleOption('BCAT', 'BCAT (150 Pts)', 150),
+      SportTitleOption('DCAT', 'DCAT (500 Pts)', 500),
+      SportTitleOption('FCAT', 'FCAT (1,000 Pts)', 1000),
+    ],
+    'therapy': [
+      SportTitleOption('THDN', 'Therapy Dog Novice (10 Visits)', 10),
+      SportTitleOption('THD', 'Therapy Dog (50 Visits)', 50),
+      SportTitleOption('THDA', 'Therapy Dog Advanced (100 Visits)', 100),
+      SportTitleOption('THDX', 'Therapy Dog Excellent (200 Visits)', 200),
+      SportTitleOption('THDD', 'Therapy Dog Distinguished (400 Visits)', 400),
+    ],
   };
+
+  List<SportTitleOption> get _currentSportOptions =>
+      _titlesBySport[_sport] ?? _titlesBySport['conformation']!;
+
+  SportTitleOption get _activeTitleOption {
+    final opts = _currentSportOptions;
+    for (final o in opts) {
+      if (o.code.toUpperCase() == _selectedTitleCode.toUpperCase()) return o;
+    }
+    return opts.first;
+  }
 
   @override
   void initState() {
@@ -65,12 +141,41 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _akcNumCtrl = TextEditingController(text: (d?['akc_number'] ?? '').toString());
     _microchipCtrl = TextEditingController(text: (d?['microchip_number'] ?? '').toString());
     _ofaCtrl = TextEditingController(text: (d?['ofa_url'] ?? '').toString());
-    _socialCtrl = TextEditingController(text: (d?['social_handle'] ?? '').toString());
+
+    _photoDataOrUrl = (d?['profile_photo_url'] ?? '').toString();
+    _photoUrlCtrl = TextEditingController(
+      text: _photoDataOrUrl.startsWith('data:image') ? '' : _photoDataOrUrl,
+    );
+
+    _socialHandleCtrl = TextEditingController(text: (d?['social_handle'] ?? '').toString());
+    final rawSocials = d?['socials'];
+    final socialsMap = rawSocials is Map ? rawSocials : {};
+    _instagramCtrl = TextEditingController(text: (socialsMap['instagram'] ?? '').toString());
+    _facebookCtrl = TextEditingController(text: (socialsMap['facebook'] ?? '').toString());
+    _tiktokCtrl = TextEditingController(text: (socialsMap['tiktok'] ?? '').toString());
+    _youtubeCtrl = TextEditingController(text: (socialsMap['youtube'] ?? '').toString());
+    _websiteCtrl = TextEditingController(text: (socialsMap['website'] ?? '').toString());
+
+    if (_instagramCtrl.text.isNotEmpty ||
+        _facebookCtrl.text.isNotEmpty ||
+        _tiktokCtrl.text.isNotEmpty ||
+        _youtubeCtrl.text.isNotEmpty ||
+        _websiteCtrl.text.isNotEmpty) {
+      _showSocialLinks = true;
+    }
+
     _sex = (d?['sex'] ?? 'F').toString();
-    _sport = (d?['active_sport'] ?? 'conformation').toString();
-    _targetCodeCtrl = TextEditingController(text: (d?['target_code'] ?? 'CH').toString());
-    _targetNameCtrl = TextEditingController(text: (d?['target_name'] ?? 'Champion').toString());
-    _reqCountCtrl = TextEditingController(text: (d?['required_count'] ?? 15).toString());
+    final initSport = (d?['active_sport'] ?? 'conformation').toString().toLowerCase();
+    _sport = _titlesBySport.containsKey(initSport) ? initSport : 'conformation';
+
+    final existingCode = (d?['target_code'] ?? '').toString().toUpperCase();
+    final opts = _currentSportOptions;
+    final matched = opts.where((o) => o.code == existingCode).toList();
+    final chosen = matched.isNotEmpty ? matched.first : opts.first;
+    _selectedTitleCode = chosen.code;
+
+    final initReq = (d?['required_count'] as num?)?.toInt() ?? chosen.requiredCount;
+    _reqCountCtrl = TextEditingController(text: initReq.toString());
   }
 
   @override
@@ -81,11 +186,120 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _akcNumCtrl.dispose();
     _microchipCtrl.dispose();
     _ofaCtrl.dispose();
-    _socialCtrl.dispose();
-    _targetCodeCtrl.dispose();
-    _targetNameCtrl.dispose();
+    _photoUrlCtrl.dispose();
+    _socialHandleCtrl.dispose();
+    _instagramCtrl.dispose();
+    _facebookCtrl.dispose();
+    _tiktokCtrl.dispose();
+    _youtubeCtrl.dispose();
+    _websiteCtrl.dispose();
     _reqCountCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDogPhoto() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+      );
+      if (files.isEmpty) return;
+      final file = files.first;
+      final bytes = await readPlatformFileBytes(file);
+      if (bytes == null) return;
+
+      if (bytes.lengthInBytes > 2 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Please choose an image under 2 MB.')),
+          );
+        }
+        return;
+      }
+
+      final ext = (file.extension ?? 'jpeg').toLowerCase();
+      final mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+
+      setState(() {
+        _photoDataOrUrl = dataUri;
+        _photoUrlCtrl.clear();
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick photo: $e')),
+        );
+      }
+    }
+  }
+
+  Widget _buildPhotoAvatarPreview() {
+    ImageProvider? provider;
+    if (_photoDataOrUrl.startsWith('data:image')) {
+      final commaIdx = _photoDataOrUrl.indexOf(',');
+      if (commaIdx != -1) {
+        try {
+          provider = MemoryImage(base64Decode(_photoDataOrUrl.substring(commaIdx + 1)));
+        } catch (_) {}
+      }
+    } else if (_photoDataOrUrl.startsWith('http')) {
+      provider = NetworkImage(_photoDataOrUrl);
+    }
+
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 34,
+          backgroundColor: const Color(0xFF1E3A8A),
+          backgroundImage: provider,
+          child: provider == null
+              ? Text(
+                  _callNameCtrl.text.trim().isNotEmpty
+                      ? _callNameCtrl.text.trim()[0].toUpperCase()
+                      : 'D',
+                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                )
+              : null,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _pickDogPhoto,
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                    label: Text(_photoDataOrUrl.isEmpty ? 'Upload Dog Photo' : 'Change Photo'),
+                  ),
+                  if (_photoDataOrUrl.isNotEmpty)
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _photoDataOrUrl = '';
+                        _photoUrlCtrl.clear();
+                      }),
+                      child: const Text('Remove'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _photoUrlCtrl,
+                onChanged: (v) => setState(() => _photoDataOrUrl = v.trim()),
+                decoration: const InputDecoration(
+                  labelText: 'Or paste direct image URL (https://...)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _submit() async {
@@ -94,6 +308,16 @@ class _DogFormSheetState extends State<DogFormSheet> {
       _saving = true;
       _error = null;
     });
+
+    final chosenTitle = _activeTitleOption;
+    final socials = <String, String>{
+      if (_instagramCtrl.text.trim().isNotEmpty) 'instagram': _instagramCtrl.text.trim(),
+      if (_facebookCtrl.text.trim().isNotEmpty) 'facebook': _facebookCtrl.text.trim(),
+      if (_tiktokCtrl.text.trim().isNotEmpty) 'tiktok': _tiktokCtrl.text.trim(),
+      if (_youtubeCtrl.text.trim().isNotEmpty) 'youtube': _youtubeCtrl.text.trim(),
+      if (_websiteCtrl.text.trim().isNotEmpty) 'website': _websiteCtrl.text.trim(),
+    };
+
     try {
       await widget.onSave({
         'call_name': _callNameCtrl.text.trim(),
@@ -103,11 +327,13 @@ class _DogFormSheetState extends State<DogFormSheet> {
         'akc_number': _akcNumCtrl.text.trim(),
         'microchip_number': _microchipCtrl.text.trim(),
         'ofa_url': _ofaCtrl.text.trim(),
-        'social_handle': _socialCtrl.text.trim(),
+        'social_handle': _socialHandleCtrl.text.trim(),
+        'profile_photo_url': _photoDataOrUrl,
+        'socials': socials,
         'active_sport': _sport,
-        'target_code': _targetCodeCtrl.text.trim().toUpperCase(),
-        'target_name': _targetNameCtrl.text.trim(),
-        'required_count': int.tryParse(_reqCountCtrl.text.trim()) ?? 3,
+        'target_code': chosenTitle.code,
+        'target_name': chosenTitle.name,
+        'required_count': int.tryParse(_reqCountCtrl.text.trim()) ?? chosenTitle.requiredCount,
       });
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -155,6 +381,9 @@ class _DogFormSheetState extends State<DogFormSheet> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingDog != null;
+    final sportOptions = _currentSportOptions;
+    final activeOpt = _activeTitleOption;
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -179,9 +408,16 @@ class _DogFormSheetState extends State<DogFormSheet> {
                   IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+
+              // 1. Dog Profile Photo Section
+              _buildPhotoAvatarPreview(),
+              const SizedBox(height: 14),
+
+              // 2. Core Identity Fields
               TextFormField(
                 controller: _callNameCtrl,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(labelText: 'Call Name *', border: OutlineInputBorder(), isDense: true),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Call name is required' : null,
               ),
@@ -239,8 +475,13 @@ class _DogFormSheetState extends State<DogFormSheet> {
                 children: [
                   Expanded(
                     child: TextFormField(
-                      controller: _socialCtrl,
-                      decoration: const InputDecoration(labelText: 'Social Handle (@...)', border: OutlineInputBorder(), isDense: true),
+                      controller: _socialHandleCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Display @Handle',
+                        hintText: '@PrinceCharmingGolden',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -252,10 +493,106 @@ class _DogFormSheetState extends State<DogFormSheet> {
                   ),
                 ],
               ),
+
+              // 3. Link Social Media Accounts Section
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.share_outlined, size: 18, color: Color(0xFF1E3A8A)),
+                      title: const Text(
+                        'Link Dog Social Media Accounts',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                      subtitle: const Text(
+                        'Instagram, Facebook, TikTok, YouTube & Website',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                      trailing: Icon(_showSocialLinks ? Icons.expand_less : Icons.expand_more),
+                      onTap: () => setState(() => _showSocialLinks = !_showSocialLinks),
+                    ),
+                    if (_showSocialLinks)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Column(
+                          children: [
+                            TextFormField(
+                              controller: _instagramCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Instagram URL or @username',
+                                prefixIcon: Icon(Icons.camera_alt_outlined, size: 18),
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              controller: _facebookCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Facebook Page URL',
+                                prefixIcon: Icon(Icons.facebook, size: 18),
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _tiktokCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'TikTok URL / @handle',
+                                      prefixIcon: Icon(Icons.music_note_outlined, size: 18),
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _youtubeCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'YouTube Channel URL',
+                                      prefixIcon: Icon(Icons.smart_display_outlined, size: 18),
+                                      border: OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              controller: _websiteCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Dog / Pedigree Website (e.g. K9-Data URL)',
+                                prefixIcon: Icon(Icons.language, size: 18),
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // 4. Primary Sport + Synced Title Code & Title Name Dropdowns
               const SizedBox(height: 14),
-              const Text('Active Title Goal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const Text('Primary Sport & Active Title Goal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                key: ValueKey('sport_$_sport'),
                 initialValue: _sport,
                 decoration: const InputDecoration(labelText: 'Primary Sport', border: OutlineInputBorder(), isDense: true),
                 items: _sports.map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$2))).toList(),
@@ -263,12 +600,9 @@ class _DogFormSheetState extends State<DogFormSheet> {
                   if (v == null) return;
                   setState(() {
                     _sport = v;
-                    final preset = _goalPresets[v];
-                    if (preset != null) {
-                      _targetCodeCtrl.text = preset.$1;
-                      _targetNameCtrl.text = preset.$2;
-                      _reqCountCtrl.text = preset.$3.toString();
-                    }
+                    final firstOpt = _currentSportOptions.first;
+                    _selectedTitleCode = firstOpt.code;
+                    _reqCountCtrl.text = firstOpt.requiredCount.toString();
                   });
                 },
               ),
@@ -276,29 +610,61 @@ class _DogFormSheetState extends State<DogFormSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: TextFormField(
-                      controller: _targetCodeCtrl,
-                      decoration: const InputDecoration(labelText: 'Title Code (e.g. CH)', border: OutlineInputBorder(), isDense: true),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
                     flex: 2,
-                    child: TextFormField(
-                      controller: _targetNameCtrl,
-                      decoration: const InputDecoration(labelText: 'Title Name', border: OutlineInputBorder(), isDense: true),
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('code_${_sport}_${activeOpt.code}'),
+                      initialValue: activeOpt.code,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Title Code', border: OutlineInputBorder(), isDense: true),
+                      items: sportOptions
+                          .map((o) => DropdownMenuItem(value: o.code, child: Text(o.code)))
+                          .toList(),
+                      onChanged: (code) {
+                        if (code == null) return;
+                        final match = sportOptions.firstWhere((o) => o.code == code);
+                        setState(() {
+                          _selectedTitleCode = match.code;
+                          _reqCountCtrl.text = match.requiredCount.toString();
+                        });
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
+                    flex: 4,
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('name_${_sport}_${activeOpt.code}'),
+                      initialValue: activeOpt.code,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Title Name', border: OutlineInputBorder(), isDense: true),
+                      items: sportOptions
+                          .map((o) => DropdownMenuItem(
+                                value: o.code,
+                                child: Text(o.name, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (code) {
+                        if (code == null) return;
+                        final match = sportOptions.firstWhere((o) => o.code == code);
+                        setState(() {
+                          _selectedTitleCode = match.code;
+                          _reqCountCtrl.text = match.requiredCount.toString();
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 82,
                     child: TextFormField(
                       controller: _reqCountCtrl,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Pts / Legs', border: OutlineInputBorder(), isDense: true),
+                      decoration: const InputDecoration(labelText: 'Pts/Legs', border: OutlineInputBorder(), isDense: true),
                     ),
                   ),
                 ],
               ),
+
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 Text(_error!, style: TextStyle(color: Colors.red.shade700, fontSize: 12)),

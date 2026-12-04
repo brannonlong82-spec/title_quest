@@ -3,12 +3,12 @@ import '../core/api_client.dart';
 int maxDogsForSubscriptionTier(String tier) {
   switch (tier.toLowerCase().trim()) {
     case 'silver':
-      return 3;
-    case 'beta':
+      return 4;
     case 'gold':
+    case 'beta':
       return 9999;
     default:
-      return 1;
+      return 2;
   }
 }
 
@@ -19,15 +19,14 @@ class DogProfile {
   final String akcNumber;
   final String microchipNumber;
   final String ofaUrl;
-  final String sourceSystem;
-  final String sourceReference;
-  final DateTime? importedAt;
   final String breed;
   final String sex;
   final String activeSport;
   final String targetCode;
   final String targetName;
-  final String socialHandle;
+  String socialHandle;
+  String profilePhotoUrl;
+  Map<String, String> socials;
   int earned;
   int requiredCount;
   int majorsEarned;
@@ -41,23 +40,32 @@ class DogProfile {
     this.akcNumber = '',
     this.microchipNumber = '',
     this.ofaUrl = '',
-    this.sourceSystem = 'manual',
-    this.sourceReference = '',
-    this.importedAt,
     required this.breed,
     required this.sex,
     required this.activeSport,
     required this.targetCode,
     required this.targetName,
     required this.socialHandle,
+    this.profilePhotoUrl = '',
+    Map<String, String>? socials,
     required this.earned,
     required this.requiredCount,
     this.majorsEarned = 0,
     required this.showsEntered,
     required this.judges,
-  });
+  }) : socials = socials ?? {};
 
   factory DogProfile.fromJson(JsonObj j) {
+    final rawSocials = j['socials'];
+    final parsedSocials = <String, String>{};
+    if (rawSocials is Map) {
+      rawSocials.forEach((k, v) {
+        if (v != null && v.toString().trim().isNotEmpty) {
+          parsedSocials[k.toString()] = v.toString().trim();
+        }
+      });
+    }
+
     return DogProfile(
       id: (j['id'] ?? '').toString(),
       callName: (j['call_name'] ?? '').toString(),
@@ -65,15 +73,14 @@ class DogProfile {
       akcNumber: (j['akc_number'] ?? '').toString(),
       microchipNumber: (j['microchip_number'] ?? '').toString(),
       ofaUrl: (j['ofa_url'] ?? '').toString(),
-      sourceSystem: (j['source_system'] ?? 'manual').toString(),
-      sourceReference: (j['source_reference'] ?? '').toString(),
-      importedAt: j['imported_at'] != null ? DateTime.tryParse(j['imported_at'].toString()) : null,
       breed: (j['breed'] ?? 'All-American Dog').toString(),
       sex: (j['sex'] ?? 'F').toString(),
       activeSport: (j['active_sport'] ?? 'conformation').toString(),
       targetCode: (j['target_code'] ?? 'CH').toString(),
       targetName: (j['target_name'] ?? 'Champion').toString(),
       socialHandle: (j['social_handle'] ?? '').toString(),
+      profilePhotoUrl: (j['profile_photo_url'] ?? '').toString(),
+      socials: parsedSocials,
       earned: (j['earned'] as num?)?.toInt() ?? 0,
       requiredCount: (j['required_count'] as num?)?.toInt() ?? 15,
       majorsEarned: (j['majors_earned'] as num?)?.toInt() ?? 0,
@@ -95,6 +102,8 @@ class DogProfile {
         'target_code': targetCode,
         'target_name': targetName,
         'social_handle': socialHandle,
+        'profile_photo_url': profilePhotoUrl,
+        'socials': socials,
         'required_count': requiredCount,
       };
 }
