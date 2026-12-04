@@ -640,7 +640,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         tooltip: 'Ringside Quick Actions & OCR Scanner',
         child: const Icon(Icons.add, size: 30),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
