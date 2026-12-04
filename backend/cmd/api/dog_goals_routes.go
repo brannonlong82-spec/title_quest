@@ -8,7 +8,6 @@ import (
 "strings"
 "time"
 
-"github.com/brannonlong82-spec/title_quest/backend/internal/auth"
 "github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
@@ -35,12 +34,15 @@ return 1
 }
 }
 
-func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository, authSvc *auth.Service) {
+func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository) {
 wrapAuth := func(h http.HandlerFunc) http.HandlerFunc {
-if authSvc != nil {
-return authSvc.RequireAuth(h)
+return func(w http.ResponseWriter, r *http.Request) {
+if _, err := extractUserIDFromAuth(r, repo); err != nil {
+http.Error(w, "unauthorized: "+err.Error(), http.StatusUnauthorized)
+return
 }
-return h
+h(w, r)
+}
 }
 
 // GET /api/v1/dogs/{id}/goals
@@ -112,7 +114,7 @@ defer cancel()
 
 // Check user tier & current active goals on this dog
 userTier := "basic"
-if uid, ok := auth.UserIDFromContext(r.Context()); ok && uid != "" {
+if uid, uidErr := extractUserIDFromAuth(r, repo); uidErr == nil && uid != "" {
 _ = repo.Pool().QueryRow(ctx, `SELECT COALESCE(tier, 'basic') FROM users WHERE id = $1::uuid`, uid).Scan(&userTier)
 } else {
 _ = repo.Pool().QueryRow(ctx, `
