@@ -220,71 +220,117 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     List<ShowHistoryItem> history,
     Map<String, dynamic> activeGoal,
   ) {
-    String sport = (dog.activeSport ?? 'conformation').toString().toLowerCase();
+    final String dogSport = (dog.activeSport ?? 'conformation').toString().toLowerCase();
+    String sport = dogSport;
     String targetCode = (dog.targetCode ?? 'CH').toString().toUpperCase();
-    int reqCount = (dog.requiredCount is int) ? (dog.requiredCount as int) : 3;
+    int reqCount = (dog.requiredCount is int) ? (dog.requiredCount as int) : 15;
 
-    final bool isPrimaryGoal =
-        sport == (dog.activeSport ?? '').toString().toLowerCase() &&
-        targetCode == (dog.targetCode ?? '').toString().toUpperCase();
+    final bool sameSportAsDog = sport == dogSport;
 
-    int earned = 0;
-    int majorsEarned = 0;
-    int judgesCount = 0;
+    int earned = sameSportAsDog && (dog.earned is int) ? (dog.earned as int) : 0;
+    int majorsEarned = sameSportAsDog && (dog.majorsEarned is int) ? (dog.majorsEarned as int) : 0;
 
-    if (isPrimaryGoal) {
-      earned = (dog.earned is int) ? (dog.earned as int) : 0;
-      majorsEarned = (dog.majorsEarned is int) ? (dog.majorsEarned as int) : 0;
-      judgesCount = (dog.judges is Iterable) ? (dog.judges as Iterable).length : 0;
-    } else {
-      final Set<String> seenJudges = <String>{};
-      for (final ShowHistoryItem h in history) {
-        if (h.isMajorOrQ) {
-          earned++;
-          if (h.resultBadge.toUpperCase().contains('MAJOR')) {
-            majorsEarned++;
-          }
-          final String j = h.judgeName.trim().toLowerCase();
-          if (j.isNotEmpty) seenJudges.add(j);
+    final Set<String> uniqueJudges = <String>{};
+    if (sameSportAsDog && dog.judges is Iterable) {
+      for (final dynamic j in (dog.judges as Iterable)) {
+        final String clean = j.toString().trim().toLowerCase();
+        if (clean.isNotEmpty) {
+          uniqueJudges.add(clean);
         }
       }
-      judgesCount = seenJudges.length;
     }
 
+    int parsedHistoryPts = 0;
+    int parsedHistoryQs = 0;
+    final RegExp ptRegex = RegExp(r'(\d+)\s*-?\s*Pt', caseSensitive: false);
+
+    for (final ShowHistoryItem h in history) {
+      final String j = h.judgeName.trim().toLowerCase();
+      if (j.isNotEmpty && (sport == 'conformation' || h.isMajorOrQ)) {
+        uniqueJudges.add(j);
+      }
+      final RegExpMatch? m = ptRegex.firstMatch(h.resultBadge);
+      if (m != null) {
+        parsedHistoryPts += int.tryParse(m.group(1) ?? '0') ?? 0;
+      }
+      if (h.isMajorOrQ) {
+        parsedHistoryQs++;
+      }
+    }
+
+    if (sport == 'conformation' && parsedHistoryPts > earned) {
+      earned = parsedHistoryPts;
+    } else if (sport != 'conformation' && !sameSportAsDog) {
+      earned = parsedHistoryQs;
+    }
+
+    final int judgesCount = uniqueJudges.length;
     final ShowHistoryItem? latestEvent = history.isNotEmpty ? history.first : null;
 
     if (sport == 'conformation') {
-      final int ptsReq = reqCount > 0 ? reqCount : (targetCode.startsWith('GCH') ? 25 : 15);
-      final int majorsReq = targetCode.startsWith('GCH') ? 3 : 2;
+      final int ptsReq = reqCount > 0 ? reqCount : (targetCode == 'GCH' ? 25 : 15);
+      final int majorsReq = targetCode == 'GCH' ? 3 : 2;
       const int judgesReq = 3;
 
-      return <_ReqNode>[
+      // Chronological list of completed Major events (oldest first -> Major 1, Major 2, ...)
+      final List<ShowHistoryItem> majorEvents = history
+          .where((ShowHistoryItem h) =>
+              h.isMajorOrQ || h.resultBadge.toUpperCase().contains('MAJOR'))
+          .toList()
+          .reversed
+          .toList();
+
+      if (majorEvents.length > majorsEarned) {
+        majorsEarned = majorEvents.length;
+      }
+
+      final List<_ReqNode> nodes = <_ReqNode>[];
+      for (int i = 0; i < majorsReq; i++) {
+        final bool majorDone = i < majorEvents.length || i < majorsEarned;
+        final ShowHistoryItem? ev = i < majorEvents.length
+            ? majorEvents[i]
+            : (majorDone ? latestEvent : null);
+        final String majorLabel =
+            (majorDone && ev != null && ev.eventName.trim().isNotEmpty)
+                ? ev.eventName.trim()
+                : 'Major ${i + 1}';
+
+        nodes.add(
+          _ReqNode(
+            label: majorLabel,
+            badgeText: '',
+            isFinished: majorDone,
+            linkedEvent: ev,
+          ),
+        );
+      }
+
+      nodes.add(
         _ReqNode(
           label: '$earned/$ptsReq Points',
           badgeText: '$earned/$ptsReq',
           isFinished: earned >= ptsReq,
           linkedEvent: latestEvent,
         ),
+      );
+
+      nodes.add(
         _ReqNode(
-          label: '$majorsEarned/$majorsReq Majors',
-          badgeText: '$majorsEarned/$majorsReq',
-          isFinished: majorsEarned >= majorsReq,
-          linkedEvent: latestEvent,
-        ),
-        _ReqNode(
-          label: '$judgesCount/$judgesReq Unique Judges',
+          label: '$judgesCount/$judgesReq Judges',
           badgeText: '$judgesCount/$judgesReq',
           isFinished: judgesCount >= judgesReq,
           linkedEvent: latestEvent,
         ),
-      ];
+      );
+
+      return nodes;
     }
 
     if (sport == 'fast_cat') {
       final int ptsReq = reqCount > 0 ? reqCount : 150;
       return <_ReqNode>[
         _ReqNode(
-          label: 'Fast CAT $earned/$ptsReq Pts',
+          label: '$earned/$ptsReq Points',
           badgeText: '$earned/$ptsReq',
           isFinished: earned >= ptsReq,
           linkedEvent: latestEvent,
@@ -296,32 +342,12 @@ class _PathToTitleViewState extends State<PathToTitleView> {
       final int visitsReq = reqCount > 0 ? reqCount : 50;
       return <_ReqNode>[
         _ReqNode(
-          label: 'Therapy $earned/$visitsReq Visits',
+          label: '$earned/$visitsReq Visits',
           badgeText: '$earned/$visitsReq',
           isFinished: earned >= visitsReq,
           linkedEvent: latestEvent,
         ),
       ];
-    }
-
-    String sportLabel;
-    switch (sport) {
-      case 'rally':
-        sportLabel = 'Rally';
-        break;
-      case 'obedience':
-        sportLabel = 'Obedience';
-        break;
-      case 'agility':
-        sportLabel = 'Agility';
-        break;
-      case 'scent_work':
-        sportLabel = 'Scent Work';
-        break;
-      default:
-        sportLabel = sport.isEmpty
-            ? 'Legs'
-            : '${sport[0].toUpperCase()}${sport.substring(1).replaceAll('_', ' ')}';
     }
 
     final int legsReq = reqCount > 0 ? reqCount : 3;
@@ -332,20 +358,54 @@ class _PathToTitleViewState extends State<PathToTitleView> {
         ? 3
         : 2;
 
-    return <_ReqNode>[
+    final List<ShowHistoryItem> qEvents = history
+        .where((ShowHistoryItem h) => h.isMajorOrQ)
+        .toList()
+        .reversed
+        .toList();
+
+    final List<_ReqNode> perfNodes = <_ReqNode>[];
+    if (legsReq <= 5) {
+      for (int i = 0; i < legsReq; i++) {
+        final bool legDone = i < qEvents.length || i < earned;
+        final ShowHistoryItem? ev = i < qEvents.length
+            ? qEvents[i]
+            : (legDone ? latestEvent : null);
+        final String legLabel =
+            (legDone && ev != null && ev.eventName.trim().isNotEmpty)
+                ? ev.eventName.trim()
+                : 'Leg ${i + 1}';
+
+        perfNodes.add(
+          _ReqNode(
+            label: legLabel,
+            badgeText: '',
+            isFinished: legDone,
+            linkedEvent: ev,
+          ),
+        );
+      }
+    } else {
+      perfNodes.add(
+        _ReqNode(
+          label: '$earned/$legsReq Qs',
+          badgeText: '$earned/$legsReq',
+          isFinished: earned >= legsReq,
+          linkedEvent: latestEvent,
+        ),
+      );
+    }
+
+    perfNodes.add(
       _ReqNode(
-        label: '$sportLabel $earned/$legsReq',
-        badgeText: '$earned/$legsReq',
-        isFinished: earned >= legsReq,
-        linkedEvent: latestEvent,
-      ),
-      _ReqNode(
-        label: '$judgesCount/$judgesReq Unique Judges',
+        label: '$judgesCount/$judgesReq Judges',
         badgeText: '$judgesCount/$judgesReq',
         isFinished: judgesCount >= judgesReq,
         linkedEvent: latestEvent,
       ),
-    ];
+    );
+
+    return perfNodes;
   }
 
   void _showEventDetailsDialog(dynamic dog, _ReqNode node) {
@@ -506,9 +566,9 @@ class _PathToTitleViewState extends State<PathToTitleView> {
 
   Widget _buildConnector(bool active) {
     return Container(
-      width: 44,
+      width: 40,
       height: 4,
-      margin: const EdgeInsets.only(top: 46),
+      margin: const EdgeInsets.only(top: 66),
       decoration: BoxDecoration(
         color: active ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1),
         borderRadius: BorderRadius.circular(2),
@@ -669,133 +729,165 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // START NODE: DOG
-                            SizedBox(
-                              width: 90,
-                              child: Column(
-                                children: [
-                                  Text(dog.callName.toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                                  const SizedBox(height: 8),
-                                  CircleAvatar(
-                                    radius: 22,
-                                    backgroundColor: const Color(0xFF1E3A8A),
-                                    child: Text(
-                                      dog.callName.toString()[0].toUpperCase(),
-                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text('Start', style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
-                                ],
-                              ),
-                            ),
-
-                            // REQUIREMENT NODES
-                            for (final node in reqNodes) ...[
-                              _buildConnector(node.isFinished),
+                        // START NODE: DOG
+                        SizedBox(
+                          width: 92,
+                          child: Column(
+                            children: [
                               SizedBox(
-                                width: 128,
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      node.label,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(24),
-                                      onTap: node.isFinished
-                                          ? () => _showEventDetailsDialog(dog, node)
-                                          : widget.onFindEvent,
-                                      child: Container(
-                                        width: 48, height: 48,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: node.isFinished ? const Color(0xFF16A34A) : Colors.white,
-                                          border: Border.all(
-                                            color: node.isFinished ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
-                                            width: 3,
-                                          ),
-                                        ),
-                                        child: Center(
-                                      child: node.isFinished
-                                          ? const Icon(Icons.check, color: Colors.white, size: 22)
-                                          : Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                                              child: FittedBox(
-                                                fit: BoxFit.scaleDown,
-                                                child: Text(
-                                                  node.badgeText.isNotEmpty ? node.badgeText : '0/1',
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: Color(0xFF0F172A),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                    ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      node.isFinished ? 'Finished' : 'Incomplete',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12,
-                                        color: node.isFinished ? const Color(0xFF15803D) : Colors.deepOrange.shade700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      onPressed: node.isFinished
-                                          ? () => _showEventDetailsDialog(dog, node)
-                                          : widget.onFindEvent,
-                                      child: Text(
-                                        node.isFinished ? 'Click here to\nview event' : 'Click here to\nfind an event',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(fontSize: 11, decoration: TextDecoration.underline),
-                                      ),
-                                    ),
-                                  ],
+                                height: 36,
+                                child: Center(
+                                  child: Text(
+                                    dog.callName.toString(),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                                  ),
                                 ),
                               ),
+                              const SizedBox(height: 8),
+                              CircleAvatar(
+                                radius: 24,
+                                backgroundColor: const Color(0xFF1E3A8A),
+                                child: Text(
+                                  dog.callName.toString().isNotEmpty ? dog.callName.toString()[0] : '?',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text('Start', style: TextStyle(fontSize: 11, color: Colors.blueGrey)),
                             ],
+                          ),
+                        ),
 
-                            // END NODE: GOAL
-                            _buildConnector(allFinished),
-                            SizedBox(
-                              width: 96,
-                              child: Column(
-                                children: [
-                                  Text('Goal: $activeCode', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    width: 44,
-                                    height: 44,
+                        // REQUIREMENT NODES
+                        for (final _ReqNode node in reqNodes) ...[
+                          _buildConnector(node.isFinished),
+                          SizedBox(
+                            width: 144,
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 36,
+                                  child: Center(
+                                    child: Text(
+                                      node.label,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, height: 1.2),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(26),
+                                  onTap: node.isFinished
+                                      ? () => _showEventDetailsDialog(dog, node)
+                                      : widget.onFindEvent,
+                                  child: Container(
+                                    width: 48,
+                                    height: 48,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: allFinished ? Colors.amber.shade400 : Colors.amber.shade50,
-                                      border: Border.all(color: Colors.amber.shade800, width: 3),
+                                      color: node.isFinished ? const Color(0xFF16A34A) : Colors.white,
+                                      border: Border.all(
+                                        color: node.isFinished ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+                                        width: 3,
+                                      ),
                                     ),
-                                    child: Icon(Icons.emoji_events, color: Colors.amber.shade900, size: 22),
+                                    child: Center(
+                                      child: node.isFinished
+                                          ? const Icon(Icons.check, color: Colors.white, size: 22)
+                                          : node.badgeText.isNotEmpty
+                                              ? Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(
+                                                      node.badgeText,
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight: FontWeight.w900,
+                                                        color: Color(0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                )
+                                              : const Icon(Icons.search, color: Color(0xFF475569), size: 20),
+                                    ),
                                   ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    activeName,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  node.isFinished ? 'Finished' : 'Incomplete',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: node.isFinished ? const Color(0xFF15803D) : Colors.deepOrange.shade700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: node.isFinished
+                                      ? () => _showEventDetailsDialog(dog, node)
+                                      : widget.onFindEvent,
+                                  child: Text(
+                                    node.isFinished ? 'Click here to\nview event' : 'Click here to\nfind an event',
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.blueGrey),
+                                    style: const TextStyle(fontSize: 11, decoration: TextDecoration.underline),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                        ],
+
+                        // END NODE: GOAL
+                        _buildConnector(allFinished),
+                        SizedBox(
+                          width: 104,
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                height: 36,
+                                child: Center(
+                                  child: Text(
+                                    'Goal: $activeCode',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: allFinished ? Colors.amber.shade400 : Colors.amber.shade50,
+                                  border: Border.all(color: Colors.amber.shade800, width: 3),
+                                ),
+                                child: Icon(Icons.emoji_events, color: Colors.amber.shade900, size: 22),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                activeName.toString(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.blueGrey),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                         ),
                       ),
                     ),

@@ -12,6 +12,22 @@ int maxDogsForSubscriptionTier(String tier) {
   }
 }
 
+int maxGoalsPerDogForSubscriptionTier(String tier) {
+  switch (tier.toLowerCase().trim()) {
+    case 'silver':
+      return 3;
+    case 'gold':
+    case 'beta':
+    case 'lifetime_gold':
+      return 9999;
+    case 'basic':
+    case 'trial':
+    case 'free':
+    default:
+      return 1;
+  }
+}
+
 class DogProfile {
   final String id;
   final String callName;
