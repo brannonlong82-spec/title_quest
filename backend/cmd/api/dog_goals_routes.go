@@ -5,11 +5,12 @@ import (
 "encoding/json"
 "fmt"
 "net/http"
+"os"
 "strings"
 "time"
 
-"github.com/brannonlong82-spec/title_quest/backend/internal/auth"
 "github.com/brannonlong82-spec/title_quest/backend/internal/db"
+"github.com/google/uuid"
 )
 
 type dogGoalItem struct {
@@ -22,25 +23,35 @@ RequiredCount int    `json:"required_count"`
 Status        string `json:"status"`
 }
 
-func maxActiveGoalsPerDogForTier(tier string) int {
+func maxGoalsPerDogForTier(tier string) int {
+if strings.EqualFold(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")), "true") {
+return 9999
+}
 switch strings.ToLower(strings.TrimSpace(tier)) {
 case "silver":
 return 3
 case "gold", "beta", "lifetime_gold":
 return 9999
-case "basic", "trial", "free":
-return 1
 default:
 return 1
 }
 }
 
-func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository, authSvc *auth.Service) {
-wrapAuth := func(h http.HandlerFunc) http.HandlerFunc {
-if authSvc != nil {
-return authSvc.RequireAuth(h)
-}
-return h
+func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository) {
+if repo != nil && repo.Pool() != nil {
+_, _ = repo.Pool().Exec(context.Background(), `
+CREATE TABLE IF NOT EXISTS dog_goals (
+id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+dog_id UUID NOT NULL REFERENCES dogs(id) ON DELETE CASCADE,
+sport TEXT NOT NULL DEFAULT 'conformation',
+target_code TEXT NOT NULL DEFAULT 'CH',
+target_name TEXT NOT NULL DEFAULT 'Champion',
+required_count INT NOT NULL DEFAULT 15,
+status TEXT NOT NULL DEFAULT 'active',
+created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+UNIQUE (dog_id, target_code)
+)
+`)
 }
 
 // GET /api/v1/dogs/{id}/goals
@@ -51,7 +62,7 @@ http.Error(w, "missing dog id", http.StatusBadRequest)
 return
 }
 
-var goals []dogGoalItem
+goals := []dogGoalItem{}
 if repo != nil && repo.Pool() != nil {
 ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 defer cancel()
@@ -73,16 +84,15 @@ goals = append(goals, g)
 }
 }
 
-if goals == nil {
-goals = []dogGoalItem{}
-}
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{"goals": goals})
 })
 
-// POST /api/v1/dogs/{id}/goals (enforces 1 Basic / 3 Silver / Unlimited Gold & Beta)
-mux.HandleFunc("POST /api/v1/dogs/{id}/goals", wrapAuth(func(w http.ResponseWriter, r *http.Request) {
+// POST /api/v1/dogs/{id}/goals
+mux.HandleFunc("POST /api/v1/dogs/{id}/goals", func(w http.ResponseWriter, r *http.Request) {
+userID, _ := extractUserIDFromAuth(r, repo)
 dogID := strings.TrimSpace(r.PathValue("id"))
+
 var req struct {
 Sport         string `json:"sport"`
 TargetCode    string `json:"target_code"`
@@ -97,6 +107,10 @@ return
 
 req.TargetCode = strings.ToUpper(strings.TrimSpace(req.TargetCode))
 req.Sport = strings.ToLower(strings.TrimSpace(req.Sport))
+req.TargetName = strings.TrimSpace(req.TargetName)
+if req.TargetName == "" {
+req.TargetName = req.TargetCode
+}
 if req.RequiredCount <= 0 {
 if req.Sport == "conformation" {
 req.RequiredCount = 15
@@ -110,45 +124,24 @@ if repo != nil && repo.Pool() != nil {
 ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 defer cancel()
 
-// Check user tier & current active goals on this dog
-userTier := "basic"
-if uid, ok := auth.UserIDFromContext(r.Context()); ok && uid != "" {
-_ = repo.Pool().QueryRow(ctx, `SELECT COALESCE(tier, 'basic') FROM users WHERE id = $1::uuid`, uid).Scan(&userTier)
-} else {
-_ = repo.Pool().QueryRow(ctx, `
-SELECT COALESCE(u.tier, 'basic')
-FROM dog_access da
-JOIN users u ON u.id = da.user_id
-WHERE da.dog_id = $1::uuid AND da.role = 'owner'
-LIMIT 1
-`, dogID).Scan(&userTier)
-}
-
-maxGoals := maxActiveGoalsPerDogForTier(userTier)
-
+// Enforce per-dog goal limit when adding a brand-new target_code
 var alreadyExists bool
 _ = repo.Pool().QueryRow(ctx, `
-SELECT EXISTS(
-SELECT 1 FROM dog_goals WHERE dog_id = $1::uuid AND UPPER(target_code) = $2
-)
+SELECT EXISTS(SELECT 1 FROM dog_goals WHERE dog_id = $1::uuid AND target_code = $2)
 `, dogID, req.TargetCode).Scan(&alreadyExists)
 
-if !alreadyExists {
-var activeCount int
-_ = repo.Pool().QueryRow(ctx, `
-SELECT COUNT(*) FROM dog_goals WHERE dog_id = $1::uuid AND status = 'active'
-`, dogID).Scan(&activeCount)
-
-if activeCount >= maxGoals {
-http.Error(
-w,
-fmt.Sprintf(
-"Active goal limit reached: %s plan allows %d active goal(s) per dog. Upgrade to Silver (up to 3 goals/dog) or Gold (Unlimited goals/dog)!",
-strings.ToUpper(userTier),
-maxGoals,
-),
-http.StatusPaymentRequired,
-)
+if !alreadyExists && userID != "" {
+userTier := "free"
+if uid, parseErr := uuid.Parse(userID); parseErr == nil {
+if u, uErr := repo.GetUserByID(ctx, uid); uErr == nil && u.Tier != "" {
+userTier = u.Tier
+}
+}
+limit := maxGoalsPerDogForTier(userTier)
+var currentCount int
+_ = repo.Pool().QueryRow(ctx, `SELECT COUNT(*) FROM dog_goals WHERE dog_id = $1::uuid`, dogID).Scan(&currentCount)
+if currentCount >= limit {
+http.Error(w, fmt.Sprintf("tier limit reached: %s plan allows up to %d active goal(s) per dog", strings.ToUpper(userTier), limit), http.StatusPaymentRequired)
 return
 }
 }
@@ -173,18 +166,18 @@ return
 if req.SetPrimary {
 _, _ = repo.Pool().Exec(ctx, `
 UPDATE dogs
-SET active_sport = $1, target_code = $2, target_name = $3, updated_at = NOW()
-WHERE id = $4::uuid
-`, req.Sport, req.TargetCode, req.TargetName, dogID)
+SET active_sport = $1, target_code = $2, target_name = $3, required_count = $4, updated_at = NOW()
+WHERE id = $5::uuid
+`, req.Sport, req.TargetCode, req.TargetName, req.RequiredCount, dogID)
 }
 }
 
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(created)
-}))
+})
 
 // DELETE /api/v1/dogs/{id}/goals/{goalId}
-mux.HandleFunc("DELETE /api/v1/dogs/{id}/goals/{goalId}", wrapAuth(func(w http.ResponseWriter, r *http.Request) {
+mux.HandleFunc("DELETE /api/v1/dogs/{id}/goals/{goalId}", func(w http.ResponseWriter, r *http.Request) {
 dogID := strings.TrimSpace(r.PathValue("id"))
 goalID := strings.TrimSpace(r.PathValue("goalId"))
 if repo != nil && repo.Pool() != nil {
@@ -193,5 +186,5 @@ defer cancel()
 _, _ = repo.Pool().Exec(ctx, `DELETE FROM dog_goals WHERE id = $1::uuid AND dog_id = $2::uuid`, goalID, dogID)
 }
 w.WriteHeader(http.StatusNoContent)
-}))
+})
 }
