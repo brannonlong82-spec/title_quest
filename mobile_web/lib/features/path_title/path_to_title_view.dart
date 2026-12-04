@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import '../../models/dog_profile.dart';
 
 class ShowHistoryItem {
   final String id;
@@ -25,11 +26,13 @@ class ShowHistoryItem {
 
 class _ReqNode {
   final String label;
+  final String badgeText;
   final bool isFinished;
   final ShowHistoryItem? linkedEvent;
 
   _ReqNode({
     required this.label,
+    this.badgeText = '',
     required this.isFinished,
     this.linkedEvent,
   });
@@ -37,6 +40,8 @@ class _ReqNode {
 
 class PathToTitleView extends StatefulWidget {
   final TitleQuestApi? api;
+  final String currentTier;
+  final VoidCallback? onOpenSubscription;
   final List<dynamic> dogs;
   final int selectedDogIdx;
   final ValueChanged<int> onSelectDog;
@@ -50,6 +55,8 @@ class PathToTitleView extends StatefulWidget {
   const PathToTitleView({
     super.key,
     this.api,
+    this.currentTier = 'beta',
+    this.onOpenSubscription,
     required this.dogs,
     required this.selectedDogIdx,
     required this.onSelectDog,
@@ -128,9 +135,39 @@ class _PathToTitleViewState extends State<PathToTitleView> {
   }
 
   Future<void> _handleAddGoal(dynamic dog) async {
+    final dogId = dog.id.toString();
+    final currentGoals = _goalsByDogId[dogId] ?? [_defaultGoalForDog(dog)];
+    final maxGoals = maxGoalsPerDogForSubscriptionTier(widget.currentTier);
+
+    if (currentGoals.length >= maxGoals) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Active Title Goal Limit Reached'),
+          content: Text(
+            'Your ${widget.currentTier.toUpperCase()} plan supports $maxGoals active title goal(s) per dog.\n\n'
+            '• Basic (\$9.99/yr): 1 active goal per dog\n'
+            '• Silver (\$49.99/yr): Up to 3 active goals per dog\n'
+            '• Gold (\$79.99/yr): Unlimited active goals per dog',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            if (widget.onOpenSubscription != null)
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  widget.onOpenSubscription!();
+                },
+                child: const Text('Upgrade Plan'),
+              ),
+          ],
+        ),
+      );
+      return;
+    }
+
     final res = await showAddGoalPathDialog(context, dog.callName.toString());
     if (res == null) return;
-    final dogId = dog.id.toString();
 
     Map<String, dynamic> savedGoal = <String, dynamic>{
       'id': 'local-${DateTime.now().millisecondsSinceEpoch}',
@@ -183,49 +220,132 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     List<ShowHistoryItem> history,
     Map<String, dynamic> activeGoal,
   ) {
-    final goalSport = (activeGoal['sport'] ?? dog.activeSport).toString().toLowerCase();
-    final goalReq = (activeGoal['required_count'] as int?) ?? (dog.requiredCount as int);
-    final sameAsPrimary = (activeGoal['target_code'] ?? '').toString().toUpperCase() == dog.targetCode.toString().toUpperCase();
-    final earnedForGoal = sameAsPrimary ? (dog.earned as int) : 0;
-    final majorsForGoal = sameAsPrimary ? (dog.majorsEarned as int) : 0;
-    final isConf = goalSport == 'conformation';
+    String sport = (dog.activeSport ?? 'conformation').toString().toLowerCase();
+    String targetCode = (dog.targetCode ?? 'CH').toString().toUpperCase();
+    int reqCount = (dog.requiredCount is int) ? (dog.requiredCount as int) : 3;
 
-    if (isConf) {
-      return [
+    final bool isPrimaryGoal =
+        sport == (dog.activeSport ?? '').toString().toLowerCase() &&
+        targetCode == (dog.targetCode ?? '').toString().toUpperCase();
+
+    int earned = 0;
+    int majorsEarned = 0;
+    int judgesCount = 0;
+
+    if (isPrimaryGoal) {
+      earned = (dog.earned is int) ? (dog.earned as int) : 0;
+      majorsEarned = (dog.majorsEarned is int) ? (dog.majorsEarned as int) : 0;
+      judgesCount = (dog.judges is Iterable) ? (dog.judges as Iterable).length : 0;
+    } else {
+      final Set<String> seenJudges = <String>{};
+      for (final ShowHistoryItem h in history) {
+        if (h.isMajorOrQ) {
+          earned++;
+          if (h.resultBadge.toUpperCase().contains('MAJOR')) {
+            majorsEarned++;
+          }
+          final String j = h.judgeName.trim().toLowerCase();
+          if (j.isNotEmpty) seenJudges.add(j);
+        }
+      }
+      judgesCount = seenJudges.length;
+    }
+
+    final ShowHistoryItem? latestEvent = history.isNotEmpty ? history.first : null;
+
+    if (sport == 'conformation') {
+      final int ptsReq = reqCount > 0 ? reqCount : (targetCode.startsWith('GCH') ? 25 : 15);
+      final int majorsReq = targetCode.startsWith('GCH') ? 3 : 2;
+      const int judgesReq = 3;
+
+      return <_ReqNode>[
         _ReqNode(
-          label: 'Major 1',
-          isFinished: majorsForGoal >= 1,
-          linkedEvent: history.isNotEmpty ? history.first : null,
+          label: '$earned/$ptsReq Points',
+          badgeText: '$earned/$ptsReq',
+          isFinished: earned >= ptsReq,
+          linkedEvent: latestEvent,
         ),
         _ReqNode(
-          label: 'Major 2',
-          isFinished: majorsForGoal >= 2,
-          linkedEvent: history.length > 1 ? history[1] : null,
+          label: '$majorsEarned/$majorsReq Majors',
+          badgeText: '$majorsEarned/$majorsReq',
+          isFinished: majorsEarned >= majorsReq,
+          linkedEvent: latestEvent,
         ),
         _ReqNode(
-          label: '$goalReq Points',
-          isFinished: earnedForGoal >= goalReq,
-          linkedEvent: history.isNotEmpty ? history.first : null,
-        ),
-        _ReqNode(
-          label: '3 Judges',
-          isFinished: sameAsPrimary && dog.judges.length >= 3,
-          linkedEvent: history.isNotEmpty ? history.first : null,
+          label: '$judgesCount/$judgesReq Unique Judges',
+          badgeText: '$judgesCount/$judgesReq',
+          isFinished: judgesCount >= judgesReq,
+          linkedEvent: latestEvent,
         ),
       ];
     }
 
-    final total = goalReq.clamp(1, 5);
-    return List.generate(total, (i) {
-      final finished = i < earnedForGoal;
-      return _ReqNode(
-        label: 'Req ${i + 1}',
-        isFinished: finished,
-        linkedEvent: finished && i < history.length
-            ? history[i]
-            : (finished && history.isNotEmpty ? history.first : null),
-      );
-    });
+    if (sport == 'fast_cat') {
+      final int ptsReq = reqCount > 0 ? reqCount : 150;
+      return <_ReqNode>[
+        _ReqNode(
+          label: 'Fast CAT $earned/$ptsReq Pts',
+          badgeText: '$earned/$ptsReq',
+          isFinished: earned >= ptsReq,
+          linkedEvent: latestEvent,
+        ),
+      ];
+    }
+
+    if (sport == 'therapy') {
+      final int visitsReq = reqCount > 0 ? reqCount : 50;
+      return <_ReqNode>[
+        _ReqNode(
+          label: 'Therapy $earned/$visitsReq Visits',
+          badgeText: '$earned/$visitsReq',
+          isFinished: earned >= visitsReq,
+          linkedEvent: latestEvent,
+        ),
+      ];
+    }
+
+    String sportLabel;
+    switch (sport) {
+      case 'rally':
+        sportLabel = 'Rally';
+        break;
+      case 'obedience':
+        sportLabel = 'Obedience';
+        break;
+      case 'agility':
+        sportLabel = 'Agility';
+        break;
+      case 'scent_work':
+        sportLabel = 'Scent Work';
+        break;
+      default:
+        sportLabel = sport.isEmpty
+            ? 'Legs'
+            : '${sport[0].toUpperCase()}${sport.substring(1).replaceAll('_', ' ')}';
+    }
+
+    final int legsReq = reqCount > 0 ? reqCount : 3;
+    final int judgesReq = (sport == 'obedience' ||
+            targetCode == 'RACH' ||
+            targetCode == 'MACH' ||
+            targetCode == 'OTCH')
+        ? 3
+        : 2;
+
+    return <_ReqNode>[
+      _ReqNode(
+        label: '$sportLabel $earned/$legsReq',
+        badgeText: '$earned/$legsReq',
+        isFinished: earned >= legsReq,
+        linkedEvent: latestEvent,
+      ),
+      _ReqNode(
+        label: '$judgesCount/$judgesReq Unique Judges',
+        badgeText: '$judgesCount/$judgesReq',
+        isFinished: judgesCount >= judgesReq,
+        linkedEvent: latestEvent,
+      ),
+    ];
   }
 
   void _showEventDetailsDialog(dynamic dog, _ReqNode node) {
@@ -417,6 +537,8 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     final history = widget.historyByDogId[dog.id] ?? [];
     final reqNodes = _buildRequirementNodes(dog, history, activeGoal);
     final allFinished = reqNodes.every((n) => n.isFinished);
+    final maxGoals = maxGoalsPerDogForSubscriptionTier(widget.currentTier);
+    final maxLabel = maxGoals >= 9999 ? '∞' : '$maxGoals';
 
     return Align(
       alignment: Alignment.topCenter,
@@ -443,16 +565,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
             ),
             const SizedBox(height: 12),
 
-            // Multi-Goal Paths Bar (+ Add Goal Path)
-            MultiGoalSelectorBar(
-              goals: dogGoals,
-              activeTargetCode: activeCode,
-              onSelectGoal: (g) => setState(() => _activeGoalByDogId[dogId] = g),
-              onAddGoalPressed: () => _handleAddGoal(dog),
-              onDeleteGoal: (goalId) => _handleDeleteGoal(dog, goalId),
-            ),
-
-            // Horizontal Path to Title Node Track (Dog -> Req 1 -> Req 2 -> Req 3 -> Goal)
+            // Horizontal Path to Title Card with Built-In Multi-Goal Switcher & "+ Add Goal" Button
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -460,6 +573,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Column(
@@ -476,14 +590,78 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                             ],
                           ),
                         ),
-                        FilledButton.icon(
-                          onPressed: () => _showTitleBragModal(dog, activeCode),
-                          icon: const Icon(Icons.auto_awesome, size: 16),
-                          label: const Text('Brag Card'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: () => _handleAddGoal(dog),
+                              icon: const Icon(Icons.add_circle_outline, size: 16),
+                              label: const Text('Add Goal'),
+                            ),
+                            FilledButton.icon(
+                              onPressed: () => _showTitleBragModal(dog, activeCode),
+                              icon: const Icon(Icons.auto_awesome, size: 16),
+                              label: const Text('Brag Card'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
+
+                    // Embedded Active Goal Paths Strip right inside the card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Text(
+                            'Active Goals (${dogGoals.length}/$maxLabel):',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
+                          ),
+                          ...dogGoals.map((Map<String, dynamic> g) {
+                            final code = (g['target_code'] ?? '').toString();
+                            final name = (g['target_name'] ?? code).toString();
+                            final sport = (g['sport'] ?? '').toString().toUpperCase();
+                            final goalId = (g['id'] ?? '').toString();
+                            final selected = code.toUpperCase() == activeCode.toUpperCase();
+
+                            return InputChip(
+                              visualDensity: VisualDensity.compact,
+                              selected: selected,
+                              selectedColor: const Color(0xFFDBEAFE),
+                              avatar: Icon(
+                                selected ? Icons.flag : Icons.flag_outlined,
+                                size: 15,
+                                color: selected ? const Color(0xFF1E3A8A) : Colors.blueGrey,
+                              ),
+                              label: Text(
+                                '$code • $name ($sport)',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                                ),
+                              ),
+                              onPressed: () => setState(() => _activeGoalByDogId[dogId] = g),
+                              onDeleted: (dogGoals.length > 1 && goalId.isNotEmpty)
+                                  ? () => _handleDeleteGoal(dog, goalId)
+                                  : null,
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Padding(
@@ -531,8 +709,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                                           ? () => _showEventDetailsDialog(dog, node)
                                           : widget.onFindEvent,
                                       child: Container(
-                                        width: 44,
-                                        height: 44,
+                                        width: 48, height: 48,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
                                           color: node.isFinished ? const Color(0xFF16A34A) : Colors.white,
@@ -541,11 +718,24 @@ class _PathToTitleViewState extends State<PathToTitleView> {
                                             width: 3,
                                           ),
                                         ),
-                                        child: Icon(
-                                          node.isFinished ? Icons.check : Icons.search,
-                                          color: node.isFinished ? Colors.white : const Color(0xFF475569),
-                                          size: 20,
-                                        ),
+                                        child: Center(
+                                      child: node.isFinished
+                                          ? const Icon(Icons.check, color: Colors.white, size: 22)
+                                          : Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  node.badgeText.isNotEmpty ? node.badgeText : '0/1',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                    ),
                                       ),
                                     ),
                                     const SizedBox(height: 8),
@@ -693,97 +883,14 @@ class _PathToTitleViewState extends State<PathToTitleView> {
   }
 }
 
-class MultiGoalSelectorBar extends StatelessWidget {
-  final List<Map<String, dynamic>> goals;
-  final String activeTargetCode;
-  final ValueChanged<Map<String, dynamic>> onSelectGoal;
-  final VoidCallback onAddGoalPressed;
-  final ValueChanged<String>? onDeleteGoal;
-
-  const MultiGoalSelectorBar({
-    super.key,
-    required this.goals,
-    required this.activeTargetCode,
-    required this.onSelectGoal,
-    required this.onAddGoalPressed,
-    this.onDeleteGoal,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Active Title Goal Paths',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
-              ),
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                ),
-                onPressed: onAddGoalPressed,
-                icon: const Icon(Icons.add_circle_outline, size: 16),
-                label: const Text('Add Goal Path', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: goals.map((Map<String, dynamic> g) {
-              final code = (g['target_code'] ?? '').toString();
-              final name = (g['target_name'] ?? code).toString();
-              final sport = (g['sport'] ?? '').toString().toUpperCase();
-              final goalId = (g['id'] ?? '').toString();
-              final selected = code.toUpperCase() == activeTargetCode.toUpperCase();
-
-              return InputChip(
-                selected: selected,
-                selectedColor: const Color(0xFFDBEAFE),
-                avatar: Icon(
-                  selected ? Icons.flag : Icons.flag_outlined,
-                  size: 16,
-                  color: selected ? const Color(0xFF1E3A8A) : Colors.blueGrey,
-                ),
-                label: Text(
-                  '$code • $name ($sport)',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF1E293B),
-                  ),
-                ),
-                onPressed: () => onSelectGoal(g),
-                onDeleted: (goals.length > 1 && goalId.isNotEmpty && onDeleteGoal != null)
-                    ? () => onDeleteGoal!(goalId)
-                    : null,
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 Future<Map<String, dynamic>?> showAddGoalPathDialog(BuildContext context, String dogName) {
   const List<Map<String, dynamic>> presets = <Map<String, dynamic>>[
     {'sport': 'conformation', 'code': 'CH', 'name': 'Champion', 'req': 15},
     {'sport': 'conformation', 'code': 'GCH', 'name': 'Grand Champion', 'req': 25},
+    {'sport': 'conformation', 'code': 'GCHB', 'name': 'Grand Champion Bronze', 'req': 100},
+    {'sport': 'conformation', 'code': 'GCHS', 'name': 'Grand Champion Silver', 'req': 200},
+    {'sport': 'conformation', 'code': 'GCHG', 'name': 'Grand Champion Gold', 'req': 400},
+    {'sport': 'conformation', 'code': 'GCHP', 'name': 'Grand Champion Platinum', 'req': 800},
     {'sport': 'agility', 'code': 'NA', 'name': 'Novice Agility', 'req': 3},
     {'sport': 'agility', 'code': 'OA', 'name': 'Open Agility', 'req': 3},
     {'sport': 'agility', 'code': 'AX', 'name': 'Agility Excellent', 'req': 3},
@@ -800,12 +907,12 @@ Future<Map<String, dynamic>?> showAddGoalPathDialog(BuildContext context, String
     {'sport': 'scent_work', 'code': 'SCE', 'name': 'Scent Work Excellent', 'req': 3},
     {'sport': 'fast_cat', 'code': 'BCAT', 'name': 'BCAT (150 Pts)', 'req': 150},
     {'sport': 'fast_cat', 'code': 'DCAT', 'name': 'DCAT (500 Pts)', 'req': 500},
-    {'sport': 'fast_cat', 'code': 'FCAT', 'name': 'FCAT (1000 Pts)', 'req': 1000},
+    {'sport': 'fast_cat', 'code': 'FCAT', 'name': 'FCAT (1,000 Pts)', 'req': 1000},
     {'sport': 'therapy', 'code': 'THD', 'name': 'Therapy Dog', 'req': 50},
   ];
 
   Map<String, dynamic> selectedPreset = presets.first;
-  bool setAsPrimary = true;
+  bool setAsPrimary = false;
 
   return showDialog<Map<String, dynamic>>(
     context: context,
@@ -837,8 +944,8 @@ Future<Map<String, dynamic>?> showAddGoalPathDialog(BuildContext context, String
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: setAsPrimary,
-              onChanged: (bool? v) => setDialogState(() => setAsPrimary = v ?? true),
-              title: const Text('Set as active focus on My Team card', style: TextStyle(fontSize: 13)),
+              onChanged: (bool? v) => setDialogState(() => setAsPrimary = v ?? false),
+              title: const Text('Set as primary focus on My Team card', style: TextStyle(fontSize: 13)),
             ),
           ],
         ),
