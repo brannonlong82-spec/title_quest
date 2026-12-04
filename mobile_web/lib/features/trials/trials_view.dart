@@ -559,7 +559,7 @@ class _TrialsViewState extends State<TrialsView> {
                   CircularProgressIndicator(),
                   SizedBox(height: 12),
                   Text(
-                    'Google AI is scanning upcoming dog shows & trial calendars...',
+                    'Checking verified club schedules & live portals...',
                     style: TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
                   ),
                 ],
@@ -622,7 +622,7 @@ class _TrialsViewState extends State<TrialsView> {
                   children: [
                     Row(
                       children: [
-                        if (_aiPowered)
+                        if (ev['data_source'] == 'verified_db')
                           Container(
                             margin: const EdgeInsets.only(right: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -632,7 +632,7 @@ class _TrialsViewState extends State<TrialsView> {
                               border: Border.all(color: const Color(0xFFA7F3D0)),
                             ),
                             child: const Text(
-                              'AI VERIFIED',
+                              'VERIFIED SCHEDULE',
                               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
                             ),
                           ),
