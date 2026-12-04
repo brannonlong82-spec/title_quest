@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
-import '../import/file_bytes_reader.dart';
 
 class SportTitleOption {
   final String code;
@@ -29,6 +30,8 @@ class DogFormSheet extends StatefulWidget {
 
 class _DogFormSheetState extends State<DogFormSheet> {
   final _formKey = GlobalKey<FormState>();
+  final _imagePicker = ImagePicker();
+
   late final TextEditingController _callNameCtrl;
   late final TextEditingController _regNameCtrl;
   late final TextEditingController _breedCtrl;
@@ -48,6 +51,9 @@ class _DogFormSheetState extends State<DogFormSheet> {
   String _sport = 'conformation';
   String _selectedTitleCode = 'CH';
   String _photoDataOrUrl = '';
+  Uint8List? _previewBytes;
+  String? _photoStatusMsg;
+  bool _pickingPhoto = false;
   bool _showSocialLinks = false;
   bool _saving = false;
   String? _error;
@@ -143,6 +149,14 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _ofaCtrl = TextEditingController(text: (d?['ofa_url'] ?? '').toString());
 
     _photoDataOrUrl = (d?['profile_photo_url'] ?? '').toString();
+    if (_photoDataOrUrl.startsWith('data:image')) {
+      final commaIdx = _photoDataOrUrl.indexOf(',');
+      if (commaIdx != -1) {
+        try {
+          _previewBytes = base64Decode(_photoDataOrUrl.substring(commaIdx + 1));
+        } catch (_) {}
+      }
+    }
     _photoUrlCtrl = TextEditingController(
       text: _photoDataOrUrl.startsWith('data:image') ? '' : _photoDataOrUrl,
     );
@@ -197,51 +211,71 @@ class _DogFormSheetState extends State<DogFormSheet> {
     super.dispose();
   }
 
-  Future<void> _pickDogPhoto() async {
+  Future<(Uint8List, String)> _optimizeAvatarBytes(Uint8List rawBytes, String fileName) async {
+    if (rawBytes.lengthInBytes <= 600 * 1024) {
+      final lower = fileName.toLowerCase();
+      final mime = lower.endsWith('.png')
+          ? 'image/png'
+          : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      return (rawBytes, mime);
+    }
     try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.image,
-      );
-      if (files.isEmpty) return;
-      final file = files.first;
-      final bytes = await readPlatformFileBytes(file);
-      if (bytes == null) return;
+      final codec = await ui.instantiateImageCodec(rawBytes, targetWidth: 420);
+      final frame = await codec.getNextFrame();
+      final byteData = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      frame.image.dispose();
+      if (byteData != null) {
+        return (byteData.buffer.asUint8List(), 'image/png');
+      }
+    } catch (_) {}
+    return (rawBytes, 'image/jpeg');
+  }
 
-      if (bytes.lengthInBytes > 2 * 1024 * 1024) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please choose an image under 2 MB.')),
-          );
-        }
+  Future<void> _pickDogPhoto() async {
+    setState(() {
+      _pickingPhoto = true;
+      _error = null;
+      _photoStatusMsg = null;
+    });
+    try {
+      final XFile? picked = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 720,
+        maxHeight: 720,
+        imageQuality: 82,
+      );
+      if (picked == null) return;
+
+      final rawBytes = await picked.readAsBytes();
+      if (rawBytes.isEmpty) {
+        setState(() => _error = 'Selected image file was empty.');
         return;
       }
 
-      final ext = (file.extension ?? 'jpeg').toLowerCase();
-      final mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
-      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+      final (optimizedBytes, mime) = await _optimizeAvatarBytes(rawBytes, picked.name);
+      final dataUri = 'data:$mime;base64,${base64Encode(optimizedBytes)}';
 
-      setState(() {
-        _photoDataOrUrl = dataUri;
-        _photoUrlCtrl.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _previewBytes = optimizedBytes;
+          _photoDataOrUrl = dataUri;
+          _photoUrlCtrl.clear();
+          _photoStatusMsg = 'Photo loaded (${(optimizedBytes.lengthInBytes / 1024).ceil()} KB) — click Save Changes below!';
+        });
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not pick photo: $e')),
-        );
+        setState(() => _error = 'Could not load image: $e');
       }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
     }
   }
 
   Widget _buildPhotoAvatarPreview() {
     ImageProvider? provider;
-    if (_photoDataOrUrl.startsWith('data:image')) {
-      final commaIdx = _photoDataOrUrl.indexOf(',');
-      if (commaIdx != -1) {
-        try {
-          provider = MemoryImage(base64Decode(_photoDataOrUrl.substring(commaIdx + 1)));
-        } catch (_) {}
-      }
+    if (_previewBytes != null) {
+      provider = MemoryImage(_previewBytes!);
     } else if (_photoDataOrUrl.startsWith('http')) {
       provider = NetworkImage(_photoDataOrUrl);
     }
@@ -271,24 +305,43 @@ class _DogFormSheetState extends State<DogFormSheet> {
                 runSpacing: 6,
                 children: [
                   FilledButton.tonalIcon(
-                    onPressed: _pickDogPhoto,
-                    icon: const Icon(Icons.add_a_photo_outlined, size: 16),
-                    label: Text(_photoDataOrUrl.isEmpty ? 'Upload Dog Photo' : 'Change Photo'),
+                    onPressed: _pickingPhoto ? null : _pickDogPhoto,
+                    icon: _pickingPhoto
+                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.add_a_photo_outlined, size: 16),
+                    label: Text(
+                      _pickingPhoto
+                          ? 'Loading Photo...'
+                          : (_photoDataOrUrl.isEmpty ? 'Upload Dog Photo' : 'Change Photo'),
+                    ),
                   ),
                   if (_photoDataOrUrl.isNotEmpty)
                     TextButton(
                       onPressed: () => setState(() {
+                        _previewBytes = null;
                         _photoDataOrUrl = '';
+                        _photoStatusMsg = null;
                         _photoUrlCtrl.clear();
                       }),
                       child: const Text('Remove'),
                     ),
                 ],
               ),
+              if (_photoStatusMsg != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _photoStatusMsg!,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF059669)),
+                ),
+              ],
               const SizedBox(height: 6),
               TextField(
                 controller: _photoUrlCtrl,
-                onChanged: (v) => setState(() => _photoDataOrUrl = v.trim()),
+                onChanged: (v) => setState(() {
+                  _previewBytes = null;
+                  _photoStatusMsg = null;
+                  _photoDataOrUrl = v.trim();
+                }),
                 decoration: const InputDecoration(
                   labelText: 'Or paste direct image URL (https://...)',
                   border: OutlineInputBorder(),
@@ -494,7 +547,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
                 ],
               ),
 
-              // 3. Link Social Media Accounts Section
+              // 3. Link Dog Social Media Accounts Section
               const SizedBox(height: 8),
               Container(
                 decoration: BoxDecoration(
@@ -667,7 +720,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
 
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+                Text(_error!, style: TextStyle(color: Colors.red.shade700, fontSize: 12, fontWeight: FontWeight.w600)),
               ],
               const SizedBox(height: 16),
               FilledButton(

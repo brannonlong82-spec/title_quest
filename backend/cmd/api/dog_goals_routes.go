@@ -3,10 +3,12 @@ package main
 import (
 "context"
 "encoding/json"
+"fmt"
 "net/http"
 "strings"
 "time"
 
+"github.com/brannonlong82-spec/title_quest/backend/internal/auth"
 "github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
@@ -20,7 +22,27 @@ RequiredCount int    `json:"required_count"`
 Status        string `json:"status"`
 }
 
-func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository) {
+func maxActiveGoalsPerDogForTier(tier string) int {
+switch strings.ToLower(strings.TrimSpace(tier)) {
+case "silver":
+return 3
+case "gold", "beta", "lifetime_gold":
+return 9999
+case "basic", "trial", "free":
+return 1
+default:
+return 1
+}
+}
+
+func registerDogGoalsRoutes(mux *http.ServeMux, repo *db.Repository, authSvc *auth.Service) {
+wrapAuth := func(h http.HandlerFunc) http.HandlerFunc {
+if authSvc != nil {
+return authSvc.RequireAuth(h)
+}
+return h
+}
+
 // GET /api/v1/dogs/{id}/goals
 mux.HandleFunc("GET /api/v1/dogs/{id}/goals", func(w http.ResponseWriter, r *http.Request) {
 dogID := strings.TrimSpace(r.PathValue("id"))
@@ -58,8 +80,8 @@ w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{"goals": goals})
 })
 
-// POST /api/v1/dogs/{id}/goals
-mux.HandleFunc("POST /api/v1/dogs/{id}/goals", func(w http.ResponseWriter, r *http.Request) {
+// POST /api/v1/dogs/{id}/goals (enforces 1 Basic / 3 Silver / Unlimited Gold & Beta)
+mux.HandleFunc("POST /api/v1/dogs/{id}/goals", wrapAuth(func(w http.ResponseWriter, r *http.Request) {
 dogID := strings.TrimSpace(r.PathValue("id"))
 var req struct {
 Sport         string `json:"sport"`
@@ -87,6 +109,49 @@ var created dogGoalItem
 if repo != nil && repo.Pool() != nil {
 ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 defer cancel()
+
+// Check user tier & current active goals on this dog
+userTier := "basic"
+if uid, ok := auth.UserIDFromContext(r.Context()); ok && uid != "" {
+_ = repo.Pool().QueryRow(ctx, `SELECT COALESCE(tier, 'basic') FROM users WHERE id = $1::uuid`, uid).Scan(&userTier)
+} else {
+_ = repo.Pool().QueryRow(ctx, `
+SELECT COALESCE(u.tier, 'basic')
+FROM dog_access da
+JOIN users u ON u.id = da.user_id
+WHERE da.dog_id = $1::uuid AND da.role = 'owner'
+LIMIT 1
+`, dogID).Scan(&userTier)
+}
+
+maxGoals := maxActiveGoalsPerDogForTier(userTier)
+
+var alreadyExists bool
+_ = repo.Pool().QueryRow(ctx, `
+SELECT EXISTS(
+SELECT 1 FROM dog_goals WHERE dog_id = $1::uuid AND UPPER(target_code) = $2
+)
+`, dogID, req.TargetCode).Scan(&alreadyExists)
+
+if !alreadyExists {
+var activeCount int
+_ = repo.Pool().QueryRow(ctx, `
+SELECT COUNT(*) FROM dog_goals WHERE dog_id = $1::uuid AND status = 'active'
+`, dogID).Scan(&activeCount)
+
+if activeCount >= maxGoals {
+http.Error(
+w,
+fmt.Sprintf(
+"Active goal limit reached: %s plan allows %d active goal(s) per dog. Upgrade to Silver (up to 3 goals/dog) or Gold (Unlimited goals/dog)!",
+strings.ToUpper(userTier),
+maxGoals,
+),
+http.StatusPaymentRequired,
+)
+return
+}
+}
 
 err := repo.Pool().QueryRow(ctx, `
 INSERT INTO dog_goals (dog_id, sport, target_code, target_name, required_count, status)
@@ -116,10 +181,10 @@ WHERE id = $4::uuid
 
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(created)
-})
+}))
 
 // DELETE /api/v1/dogs/{id}/goals/{goalId}
-mux.HandleFunc("DELETE /api/v1/dogs/{id}/goals/{goalId}", func(w http.ResponseWriter, r *http.Request) {
+mux.HandleFunc("DELETE /api/v1/dogs/{id}/goals/{goalId}", wrapAuth(func(w http.ResponseWriter, r *http.Request) {
 dogID := strings.TrimSpace(r.PathValue("id"))
 goalID := strings.TrimSpace(r.PathValue("goalId"))
 if repo != nil && repo.Pool() != nil {
@@ -128,5 +193,5 @@ defer cancel()
 _, _ = repo.Pool().Exec(ctx, `DELETE FROM dog_goals WHERE id = $1::uuid AND dog_id = $2::uuid`, goalID, dogID)
 }
 w.WriteHeader(http.StatusNoContent)
-})
+}))
 }
