@@ -8,6 +8,8 @@ import (
 "net/url"
 "strings"
 "time"
+
+"github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
 type aiTrialDogInput struct {
@@ -51,7 +53,7 @@ IsFeaturedSponsor bool     `json:"is_featured_sponsor"`
 DataSource        string   `json:"data_source"` // "verified_db" or "live_portal_link"
 }
 
-func registerAITrialsRoutes(mux *http.ServeMux) {
+func registerAITrialsRoutes(mux *http.ServeMux, repo *db.Repository) {
 mux.HandleFunc("POST /api/v1/trials/ai-discover", func(w http.ResponseWriter, r *http.Request) {
 var req aiDiscoverRequest
 if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -73,76 +75,49 @@ stateFilter = cand
 
 var results []verifiedTrialCard
 
-// 1. Query real, verified events from PostgreSQL (populated by cmd/worker & club feeds)
-if dbPool != nil {
+// 1. Query real, verified events from PostgreSQL via repo
+if repo != nil {
 ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 defer cancel()
 
-query := `
-SELECT id::text, title, host_club, city, state,
-       to_char(start_date, 'Mon DD, YYYY'),
-       to_char(end_date, 'Mon DD, YYYY'),
-       COALESCE(to_char(entries_close_at, 'Mon DD, YYYY'), 'Check Premium'),
-       COALESCE(registration_url, 'https://webapps.akc.org/event-search/'),
-       sports_offered::text[],
-       judge_panel,
-       is_featured_sponsor
-FROM events
-WHERE end_date >= CURRENT_DATE
-  AND ($1 = '' OR state = $1)
-ORDER BY is_featured_sponsor DESC, start_date ASC
-LIMIT 25
-`
-rows, err := dbPool.Query(ctx, query, stateFilter)
-if err == nil {
-defer rows.Close()
-for rows.Next() {
-var id, title, club, city, st, startStr, endStr, closeStr, regURL string
-var sports []string
-var judgeJSON []byte
-var featured bool
-if err := rows.Scan(&id, &title, &club, &city, &st, &startStr, &endStr, &closeStr, &regURL, &sports, &judgeJSON, &featured); err == nil {
-var judges []string
-_ = json.Unmarshal(judgeJSON, &judges)
-
-if req.Sport != "" && !containsFold(sports, req.Sport) {
+if dbEvents, err := repo.ListUpcomingEvents(ctx, stateFilter); err == nil {
+for _, ev := range dbEvents {
+if req.Sport != "" && !containsFold(ev.SportsOffered, req.Sport) {
 continue
 }
-
-neededDogs := matchDogsForSports(req.Dogs, sports)
+neededDogs := matchDogsForSports(req.Dogs, ev.SportsOffered)
 if req.Scope == "needed" && len(req.Dogs) > 0 && len(neededDogs) == 0 {
 continue
 }
 
-dateDisp := startStr
-if endStr != "" && endStr != startStr {
-dateDisp = startStr + " – " + endStr
+dateDisp := ev.StartDate
+if ev.EndDate != "" && ev.EndDate != ev.StartDate {
+dateDisp = ev.StartDate + " – " + ev.EndDate
 }
 
-siteLabel := detectRegSite(regURL)
+siteLabel := detectRegSite(ev.RegistrationURL)
 reason := "Verified club trial imported from official schedule feed."
 if len(neededDogs) > 0 {
-reason = fmt.Sprintf("Matches active %s goal for %s.", strings.Join(sports, "/"), strings.Join(neededDogs, ", "))
+reason = fmt.Sprintf("Matches active %s goal for %s.", strings.Join(ev.SportsOffered, "/"), strings.Join(neededDogs, ", "))
 }
 
 results = append(results, verifiedTrialCard{
-ID:                id,
-Title:             title,
-HostClub:          club,
-CityState:         fmt.Sprintf("%s, %s", city, st),
+ID:                ev.ID,
+Title:             ev.Title,
+HostClub:          ev.HostClub,
+CityState:         fmt.Sprintf("%s, %s", ev.City, ev.State),
 DateRange:         dateDisp,
-ClosesIn:          "Closes " + closeStr,
-SportsOffered:     sports,
-Judges:            judges,
+ClosesIn:          "Closes " + ev.ClosesAt,
+SportsOffered:     ev.SportsOffered,
+Judges:            ev.Judges,
 NeededForDogs:     neededDogs,
 AIMatchReason:     reason,
 RegistrationSite:  siteLabel,
-RegistrationURL:   regURL,
-IsMajorCluster:    containsFold(sports, "conformation"),
-IsFeaturedSponsor: featured,
+RegistrationURL:   ev.RegistrationURL,
+IsMajorCluster:    containsFold(ev.SportsOffered, "conformation"),
+IsFeaturedSponsor: ev.IsFeaturedSponsor,
 DataSource:        "verified_db",
 })
-}
 }
 }
 }

@@ -2,6 +2,7 @@ package db
 
 import (
 "context"
+	"encoding/json"
 "strings"
 "time"
 
@@ -157,4 +158,60 @@ err := r.pool.QueryRow(ctx, query, strings.ToLower(strings.TrimSpace(tier)), use
 &u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.KennelName, &u.AKCDivision, &u.Tier, &u.CreatedAt,
 )
 return u, err
+}
+type UpcomingEventRow struct {
+ID                string
+Title             string
+HostClub          string
+City              string
+State             string
+StartDate         string
+EndDate           string
+ClosesAt          string
+RegistrationURL   string
+SportsOffered     []string
+Judges            []string
+IsFeaturedSponsor bool
+}
+
+func (r *Repository) ListUpcomingEvents(ctx context.Context, stateFilter string) ([]UpcomingEventRow, error) {
+if r == nil || r.pool == nil {
+return nil, nil
+}
+query := `
+SELECT id::text, title, host_club, city, state,
+       to_char(start_date, 'Mon DD, YYYY'),
+       to_char(end_date, 'Mon DD, YYYY'),
+       COALESCE(to_char(entries_close_at, 'Mon DD, YYYY'), 'Check Premium'),
+       COALESCE(registration_url, 'https://webapps.akc.org/event-search/'),
+       sports_offered::text[],
+       judge_panel,
+       is_featured_sponsor
+FROM events
+WHERE end_date >= CURRENT_DATE
+  AND ($1 = '' OR state = $1)
+ORDER BY is_featured_sponsor DESC, start_date ASC
+LIMIT 25
+`
+rows, err := r.pool.Query(ctx, query, stateFilter)
+if err != nil {
+return nil, err
+}
+defer rows.Close()
+
+var out []UpcomingEventRow
+for rows.Next() {
+var ev UpcomingEventRow
+var judgeJSON []byte
+if err := rows.Scan(
+&ev.ID, &ev.Title, &ev.HostClub, &ev.City, &ev.State,
+&ev.StartDate, &ev.EndDate, &ev.ClosesAt, &ev.RegistrationURL,
+&ev.SportsOffered, &judgeJSON, &ev.IsFeaturedSponsor,
+); err != nil {
+continue
+}
+_ = json.Unmarshal(judgeJSON, &ev.Judges)
+out = append(out, ev)
+}
+return out, rows.Err()
 }
