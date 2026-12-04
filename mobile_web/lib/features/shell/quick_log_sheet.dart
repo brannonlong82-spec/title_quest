@@ -380,7 +380,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
         'class_name': resolvedClass,
         'outcome': isConf ? (_livePoints > 0 ? 'winners' : 'shown') : _perfOutcome,
         'score': parsedScore,
-        if (parsedPlace != null) 'placement': parsedPlace,
+        'placement': ?parsedPlace,
         'points_earned': pointsToSave,
         'is_major': isConf ? _liveMajor : false,
         'dogs_defeated': isConf ? _dogsDefeated : 0,
@@ -470,7 +470,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: widget.dogs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, int idx) => ChoiceChip(
                   label: Text(widget.dogs[idx].callName),
                   selected: idx == _dogIdx,
