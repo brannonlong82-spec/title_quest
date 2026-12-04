@@ -544,4 +544,69 @@ class TitleQuestApi {
       throw Exception('Failed to delete health record');
     }
   }
+
+  Future<Map<String, dynamic>> fetchSocialLinks({
+    required String scope,
+    required String targetId,
+  }) async {
+    final uri = Uri.parse('$baseUrl/social/links').replace(queryParameters: {
+      'scope': scope,
+      'id': targetId,
+    });
+    final res = await http.get(uri, headers: _headers);
+    if (res.statusCode != 200) throw Exception('Failed to load social links');
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> saveSocialLinks({
+    required String scope,
+    required String targetId,
+    required bool fallbackToKennelSocial,
+    required Map<String, String> links,
+  }) async {
+    final res = await http.put(
+      Uri.parse('$baseUrl/social/links'),
+      headers: _headers,
+      body: jsonEncode({
+        'scope': scope,
+        'target_id': targetId,
+        'fallback_to_kennel_social': fallbackToKennelSocial,
+        'links': links,
+      }),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to save social links');
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createCanvaSocialPost({
+    String userKey = 'default',
+    required String dogName,
+    required String registeredName,
+    required String titleCode,
+    required String titleName,
+    required String statsSummary,
+    required String kennelName,
+    required String platform,
+    required Map<String, String> links,
+    String canvaToken = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/social/canva/create-post'),
+      headers: _headers,
+      body: jsonEncode({
+        'user_key': userKey,
+        'dog_name': dogName,
+        'registered_name': registeredName,
+        'title_code': titleCode,
+        'title_name': titleName,
+        'stats_summary': statsSummary,
+        'kennel_name': kennelName,
+        'platform': platform,
+        'links': links,
+        if (canvaToken.isNotEmpty) 'canva_token': canvaToken,
+      }),
+    );
+    if (res.statusCode != 200) throw Exception('Failed to prepare Canva post');
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 }

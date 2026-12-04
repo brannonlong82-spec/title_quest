@@ -1,3 +1,4 @@
+import '../social/social_hub_sheets.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import 'puppy_buyer_crm_sheet.dart';
@@ -46,6 +47,8 @@ class KennelView extends StatefulWidget {
     required String targetName,
     required String socialHandle,
   }) onAddDog;
+  final SocialLinksModel? kennelSocials;
+  final VoidCallback? onEditKennelSocials;
   final VoidCallback onSignOut;
 
   const KennelView({
@@ -54,6 +57,8 @@ class KennelView extends StatefulWidget {
     required this.currentUser,
     required this.dogs,
     required this.onAddDog,
+    this.kennelSocials,
+    this.onEditKennelSocials,
     required this.onSignOut,
   });
 

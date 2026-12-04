@@ -307,6 +307,7 @@ json.NewEncoder(w).Encode(map[string]any{
 
 registerTrialRoutes(mux)
 	registerOCRRoutes(mux)
+	registerSocialAndCanvaRoutes(mux)
 	registerRegistryImportRoutes(mux)
 	registerHeatTrackerRoutes(mux)
 	registerLitterBuyerRoutes(mux)
