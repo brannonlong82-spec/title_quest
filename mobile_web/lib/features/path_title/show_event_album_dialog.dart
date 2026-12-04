@@ -13,30 +13,44 @@ class ShowEventAlbumDialog extends StatefulWidget {
   final TitleQuestApi? api;
   final String dogId;
   final String dogCallName;
+  final String dogSex;
   final String nodeTitle;
+  final String logId;
+  final String sport;
   final String eventName;
   final String dateLabel;
   final String className;
   final String judgeName;
   final String resultBadge;
+  final int pointsEarned;
+  final double score;
+  final String outcome;
   final String notes;
   final bool isMajorOrQ;
   final String logKey;
+  final Future<void> Function()? onLogUpdated;
 
   const ShowEventAlbumDialog({
     super.key,
     required this.api,
     required this.dogId,
     required this.dogCallName,
+    this.dogSex = 'M',
     required this.nodeTitle,
+    this.logId = '',
+    this.sport = 'conformation',
     required this.eventName,
     required this.dateLabel,
     required this.className,
     required this.judgeName,
     required this.resultBadge,
+    this.pointsEarned = 0,
+    this.score = 0,
+    this.outcome = 'winners',
     this.notes = '',
     this.isMajorOrQ = true,
     required this.logKey,
+    this.onLogUpdated,
   });
 
   @override
@@ -50,22 +64,192 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
   List<JsonObj> _items = <JsonObj>[];
   bool _loading = true;
   bool _uploading = false;
+  bool _editingDetails = false;
+  bool _savingDetails = false;
   String _selectedCategory = 'show_photo';
   String? _statusMsg;
+
+  late String _curEventName;
+  late String _curDate;
+  late String _curSport;
+  late String _curClass;
+  late String _curJudge;
+  late String _curBadge;
+  late String _curNotes;
+  late int _curPts;
+  late bool _curMajorOrQ;
+
+  late TextEditingController _evCtrl;
+  late TextEditingController _dateCtrl;
+  late TextEditingController _classCtrl;
+  late TextEditingController _judgeCtrl;
+  late TextEditingController _ptsCtrl;
+  late TextEditingController _notesCtrl;
 
   String get _cacheKey => '${widget.dogId}::${widget.logKey}';
 
   @override
   void initState() {
     super.initState();
+    _curEventName = widget.eventName;
+    _curDate = widget.dateLabel;
+    _curSport = widget.sport.isEmpty ? 'conformation' : widget.sport.toLowerCase();
+    _curClass = widget.className;
+    _curJudge = widget.judgeName;
+    _curBadge = widget.resultBadge;
+    _curNotes = widget.notes;
+    _curPts = widget.pointsEarned;
+    _curMajorOrQ = widget.isMajorOrQ;
+
+    _evCtrl = TextEditingController(text: _curEventName);
+    _dateCtrl = TextEditingController(text: _curDate);
+    _classCtrl = TextEditingController(text: _curClass);
+    _judgeCtrl = TextEditingController(text: _curJudge);
+    _ptsCtrl = TextEditingController(text: _curPts.toString());
+    _notesCtrl = TextEditingController(text: _curNotes);
+
     _loadAlbum();
+  }
+
+  @override
+  void dispose() {
+    _evCtrl.dispose();
+    _dateCtrl.dispose();
+    _classCtrl.dispose();
+    _judgeCtrl.dispose();
+    _ptsCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  List<String> _classPresetsForSport(String sp) {
+    switch (sp) {
+      case 'conformation':
+        return <String>[
+          widget.dogSex.toUpperCase() == 'M' ? 'Open Dog' : 'Open Bitch',
+          widget.dogSex.toUpperCase() == 'M' ? 'Open Bitch' : 'Open Dog',
+          'Puppy 6–9 Mos',
+          'Puppy 9–12 Mos',
+          '12–18 Months',
+          'Novice',
+          'Amateur-Owner-Handler',
+          'Bred-By-Exhibitor Puppy',
+          'Bred-By-Exhibitor Adult',
+          'American-Bred',
+          'Best of Breed / Specials (GCH)',
+          'Veterans',
+        ];
+      case 'agility':
+        return const <String>[
+          'Novice Standard (NA)',
+          'Open Standard (OA)',
+          'Excellent / Master Standard (AX/MX)',
+          'Novice JWW (NAJ)',
+          'Open JWW (OAJ)',
+          'Excellent / Master JWW (AXJ/MXJ)',
+          'Master Double Q (Std + JWW)',
+          'FAST',
+          'Time 2 Beat (T2B)',
+          'Premier Standard / JWW',
+        ];
+      case 'rally':
+        return const <String>[
+          'Rally Novice A',
+          'Rally Novice B',
+          'Rally Intermediate',
+          'Rally Advanced A',
+          'Rally Advanced B',
+          'Rally Excellent A',
+          'Rally Excellent B',
+          'Rally Master',
+          'Rally Choice',
+          'RACH Triple Q',
+        ];
+      case 'obedience':
+        return const <String>[
+          'Beginner Novice A / B',
+          'Novice A',
+          'Novice B',
+          'Open A',
+          'Open B',
+          'Utility A',
+          'Utility B',
+          'UDX Double Q (Open B + Utility B)',
+        ];
+      case 'scent_work':
+        return const <String>[
+          'Container Novice',
+          'Container Advanced',
+          'Container Excellent',
+          'Interior Novice / Adv / Exc',
+          'Exterior Novice / Adv / Exc',
+          'Buried Novice / Adv / Exc',
+          'Handler Discrimination',
+          'Detective',
+        ];
+      case 'fast_cat':
+        return const <String>['100-Yard Dash — Run 1', '100-Yard Dash — Run 2'];
+      case 'therapy':
+        return const <String>['Hospital / Clinical Visit', 'School / Reading Visit', 'Assisted Living Visit'];
+      default:
+        return const <String>['Regular Class'];
+    }
+  }
+
+  Future<void> _saveEditedDetails() async {
+    if (widget.api == null || widget.logId.isEmpty) return;
+    setState(() => _savingDetails = true);
+    try {
+      final int pts = int.tryParse(_ptsCtrl.text.trim()) ?? _curPts;
+      final bool isConf = _curSport == 'conformation';
+      final String outcome = isConf ? (pts > 0 ? 'winners' : 'shown') : (_curMajorOrQ ? 'q' : 'nq');
+
+      await widget.api!.updateShowLogEntry(widget.logId, <String, dynamic>{
+        'event_name': _evCtrl.text.trim(),
+        'event_date': _dateCtrl.text.trim(),
+        'sport': _curSport,
+        'class_name': _classCtrl.text.trim(),
+        'outcome': outcome,
+        'score': widget.score,
+        'points_earned': pts,
+        'is_major': isConf ? _curMajorOrQ : false,
+        'judge_name': _judgeCtrl.text.trim(),
+        'notes': _notesCtrl.text.trim(),
+      });
+
+      setState(() {
+        _curEventName = _evCtrl.text.trim();
+        _curDate = _dateCtrl.text.trim();
+        _curClass = _classCtrl.text.trim();
+        _curJudge = _judgeCtrl.text.trim();
+        _curNotes = _notesCtrl.text.trim();
+        _curPts = pts;
+        _curBadge = isConf
+            ? (_curMajorOrQ ? '$pts-Pt MAJOR' : '$pts Pt(s)')
+            : (_curMajorOrQ ? 'Q • Qualifying Leg' : 'NQ');
+        _editingDetails = false;
+        _statusMsg = 'Updated show details!';
+      });
+
+      if (widget.onLogUpdated != null) {
+        await widget.onLogUpdated!();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _statusMsg = 'Could not update show: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _savingDetails = false);
+      }
+    }
   }
 
   Future<void> _loadAlbum() async {
     setState(() => _loading = true);
     try {
       if (widget.api != null && widget.dogId.isNotEmpty) {
-        final fetched = await widget.api!.fetchShowAlbum(widget.dogId, logKey: widget.logKey);
+        final List<JsonObj> fetched = await widget.api!.fetchShowAlbum(widget.dogId, logKey: widget.logKey);
         _sessionFallback[_cacheKey] = fetched;
         if (mounted) {
           setState(() => _items = fetched);
@@ -98,7 +282,7 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
           return 'data:image/png;base64,${base64Encode(outBytes)}';
         }
       }
-    } catch (_) {}
+    } catch (e) { if (mounted) setState(() => _statusMsg = 'Saved locally (server sync note: )'); }
     return 'data:$fallbackMime;base64,${base64Encode(rawBytes)}';
   }
 
@@ -128,7 +312,7 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
         }
         return;
       }
-    } catch (_) {}
+    } catch (e) { if (mounted) setState(() => _statusMsg = 'Saved locally (server sync note: )'); }
 
     final JsonObj localSaved = <String, dynamic>{
       'id': 'local-${DateTime.now().millisecondsSinceEpoch}',
@@ -198,7 +382,6 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
       });
 
       final Uint8List? bytes = await readPlatformFileBytes(file);
-
       if (bytes == null || bytes.isEmpty) {
         if (mounted) {
           setState(() => _statusMsg = 'Unable to read file bytes — try + Add Photo for images.');
@@ -251,7 +434,7 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
       if (widget.api != null && widget.dogId.isNotEmpty && !itemId.startsWith('local-')) {
         await widget.api!.deleteShowAlbumItem(widget.dogId, itemId);
       }
-    } catch (_) {}
+    } catch (e) { if (mounted) setState(() => _statusMsg = 'Saved locally (server sync note: )'); }
 
     if (mounted) {
       setState(() {
@@ -321,7 +504,7 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(fileName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15), overflow: TextOverflow.ellipsis),
-                          Text('${_categoryLabel(cat)} • ${widget.eventName}', style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                          Text('${_categoryLabel(cat)} • $_curEventName', style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
                         ],
                       ),
                     ),
@@ -371,347 +554,454 @@ class _ShowEventAlbumDialogState extends State<ShowEventAlbumDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isHighlight = widget.isMajorOrQ || widget.resultBadge.toUpperCase().contains('MAJOR');
+    final bool isHighlight = _curMajorOrQ || _curBadge.toUpperCase().contains('MAJOR');
+    final List<String> classPresets = _classPresetsForSport(_curSport);
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 740),
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 780),
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: isHighlight ? const Color(0xFFDCFCE7) : const Color(0xFFDBEAFE),
-                    child: Icon(
-                      isHighlight ? Icons.emoji_events : Icons.workspace_premium,
-                      color: isHighlight ? const Color(0xFF15803D) : const Color(0xFF1E3A8A),
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${widget.dogCallName} • ${widget.nodeTitle}',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-
-              // Event Summary Card (Majors, Minors & Placements)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(top: 8, bottom: 14),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
                   children: [
-                    Row(
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: isHighlight ? const Color(0xFFDCFCE7) : const Color(0xFFDBEAFE),
+                      child: Icon(
+                        isHighlight ? Icons.emoji_events : Icons.workspace_premium,
+                        color: isHighlight ? const Color(0xFF15803D) : const Color(0xFF1E3A8A),
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${widget.dogCallName} • $_curEventName',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (widget.logId.isNotEmpty)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => setState(() => _editingDetails = !_editingDetails),
+                        icon: Icon(_editingDetails ? Icons.expand_less : Icons.edit_outlined, size: 16),
+                        label: Text(_editingDetails ? 'Cancel' : 'Edit Show', style: const TextStyle(fontSize: 12)),
+                      ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+
+                // Event Summary OR Inline Editor
+                if (_editingDetails)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 8, bottom: 14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF93C5FD)),
+                    ),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(widget.eventName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Date: ${widget.dateLabel}  •  Class: ${widget.className}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                        const Text('Edit Logged Show Details', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: _evCtrl,
+                                decoration: const InputDecoration(labelText: 'Show / Trial Name', border: OutlineInputBorder(), isDense: true),
                               ),
-                              Text(
-                                'Judge: ${widget.judgeName}',
-                                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _dateCtrl,
+                                decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: isHighlight ? Colors.amber.shade200 : const Color(0xFFE2E8F0),
-                          label: Text(
-                            widget.resultBadge,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: classPresets.contains(_classCtrl.text) ? _classCtrl.text : null,
+                          hint: const Text('Pick Standard AKC Class...'),
+                          isExpanded: true,
+                          decoration: const InputDecoration(labelText: 'Quick-Select Class', border: OutlineInputBorder(), isDense: true),
+                          items: classPresets
+                              .map((String c) => DropdownMenuItem<String>(value: c, child: Text(c, style: const TextStyle(fontSize: 13))))
+                              .toList(),
+                          onChanged: (String? v) {
+                            if (v != null) setState(() => _classCtrl.text = v);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _classCtrl,
+                                decoration: const InputDecoration(labelText: 'Class Name', border: OutlineInputBorder(), isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _judgeCtrl,
+                                decoration: const InputDecoration(labelText: 'Judge Name', border: OutlineInputBorder(), isDense: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 110,
+                              child: TextField(
+                                controller: _ptsCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: _curSport == 'conformation' ? 'Points' : 'Legs / Pts',
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                value: _curMajorOrQ,
+                                onChanged: (bool? v) => setState(() => _curMajorOrQ = v ?? false),
+                                title: Text(
+                                  _curSport == 'conformation' ? '3–5 Pt Major Win' : 'Qualifying Leg (Q)',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _notesCtrl,
+                          decoration: const InputDecoration(labelText: 'Ringside Notes / Awards', border: OutlineInputBorder(), isDense: true),
+                        ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.icon(
+                            onPressed: _savingDetails ? null : _saveEditedDetails,
+                            icon: const Icon(Icons.save, size: 16),
+                            label: Text(_savingDetails ? 'Saving...' : 'Save Show Changes'),
                           ),
                         ),
                       ],
                     ),
-                    if (widget.notes.trim().isNotEmpty) ...[
-                      const Divider(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.notes, size: 15, color: Colors.blueGrey),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              widget.notes.trim(),
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF334155), fontStyle: FontStyle.italic),
+                  )
+                else
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 8, bottom: 14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(_curEventName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Date: $_curDate  •  Sport: ${_curSport.toUpperCase()}',
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                                  ),
+                                  Text(
+                                    'Class: $_curClass  •  Judge: $_curJudge',
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                            Chip(
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: isHighlight ? Colors.amber.shade200 : const Color(0xFFE2E8F0),
+                              label: Text(
+                                _curBadge,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_curNotes.trim().isNotEmpty) ...[
+                          const Divider(height: 16),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.notes, size: 15, color: Colors.blueGrey),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _curNotes.trim(),
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF334155)),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
-                      ),
-                    ],
+                      ],
+                    ),
+                  ),
+
+                // Show Album & Certificates Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.photo_library_outlined, size: 18, color: Color(0xFF1E3A8A)),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Show Album & Qual Certificates (${_items.length})',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                    if (_uploading)
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                   ],
                 ),
-              ),
-
-              // Show Album & Certificates Section Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.photo_library_outlined, size: 18, color: Color(0xFF1E3A8A)),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Show Album & Qual Certificates (${_items.length})',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                  if (_uploading)
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Tag selector for next upload
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Tag upload as:', style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w600)),
-                  ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    label: const Text('Show Photo', style: TextStyle(fontSize: 11)),
-                    selected: _selectedCategory == 'show_photo',
-                    onSelected: (_) => setState(() => _selectedCategory = 'show_photo'),
-                  ),
-                  ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    label: const Text('Qual Certificate', style: TextStyle(fontSize: 11)),
-                    selected: _selectedCategory == 'certificate',
-                    onSelected: (_) => setState(() => _selectedCategory = 'certificate'),
-                  ),
-                  ChoiceChip(
-                    visualDensity: VisualDensity.compact,
-                    label: const Text('Score Sheet', style: TextStyle(fontSize: 11)),
-                    selected: _selectedCategory == 'score_sheet',
-                    onSelected: (_) => setState(() => _selectedCategory = 'score_sheet'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // Action Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _uploading ? null : _pickShowPhoto,
-                      icon: const Icon(Icons.add_a_photo_outlined, size: 17),
-                      label: const Text('Add Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _uploading ? null : _pickCertificateOrFile,
-                      icon: const Icon(Icons.upload_file, size: 17),
-                      label: const Text('Attach Cert / PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ],
-              ),
-
-              if (_statusMsg != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _statusMsg!,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _statusMsg!.startsWith('Could not') || _statusMsg!.startsWith('Unable')
-                        ? Colors.red.shade700
-                        : const Color(0xFF15803D),
-                  ),
+
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Tag upload as:', style: TextStyle(fontSize: 11, color: Colors.blueGrey, fontWeight: FontWeight.w600)),
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: const Text('Show Photo', style: TextStyle(fontSize: 11)),
+                      selected: _selectedCategory == 'show_photo',
+                      onSelected: (_) => setState(() => _selectedCategory = 'show_photo'),
+                    ),
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: const Text('Qual Certificate', style: TextStyle(fontSize: 11)),
+                      selected: _selectedCategory == 'certificate',
+                      onSelected: (_) => setState(() => _selectedCategory = 'certificate'),
+                    ),
+                    ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      label: const Text('Score Sheet', style: TextStyle(fontSize: 11)),
+                      selected: _selectedCategory == 'score_sheet',
+                      onSelected: (_) => setState(() => _selectedCategory = 'score_sheet'),
+                    ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
-              // Album Grid
-              Flexible(
-                child: _loading
-                    ? const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: _uploading ? null : _pickShowPhoto,
+                        icon: const Icon(Icons.add_a_photo_outlined, size: 17),
+                        label: const Text('Add Photo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _uploading ? null : _pickCertificateOrFile,
+                        icon: const Icon(Icons.upload_file, size: 17),
+                        label: const Text('Attach Cert / PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+
+                if (_statusMsg != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _statusMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _statusMsg!.startsWith('Could not') || _statusMsg!.startsWith('Unable')
+                          ? Colors.red.shade700
+                          : const Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+
+                if (_loading)
+                  const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+                else if (_items.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.collections_bookmark_outlined, size: 30, color: Colors.blueGrey),
+                        SizedBox(height: 6),
+                        Text(
+                          'No photos or certificates attached yet.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                         ),
-                      )
-                    : _items.isEmpty
-                        ? Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: const Color(0xFFCBD5E1)),
-                            ),
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.collections_bookmark_outlined, size: 32, color: Colors.blueGrey),
-                                SizedBox(height: 8),
-                                Text(
-                                  'No photos or certificates in this show album yet.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'Add ringside photos, ribbon snapshots, qualifying certificates, or score sheets above.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 11, color: Colors.blueGrey),
-                                ),
-                              ],
-                            ),
-                          )
-                        : GridView.builder(
-                            shrinkWrap: true,
-                            itemCount: _items.length,
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
-                              childAspectRatio: 0.88,
-                            ),
-                            itemBuilder: (BuildContext ctx, int idx) {
-                              final JsonObj it = _items[idx];
-                              final String dataUrl = (it['data_url'] ?? '').toString();
-                              final String mime = (it['mime_type'] ?? '').toString();
-                              final String fileName = (it['file_name'] ?? 'File').toString();
-                              final String cat = (it['category'] ?? 'show_photo').toString();
-                              final bool isImage = mime.startsWith('image/') || dataUrl.startsWith('data:image/');
-                              final Uint8List? bytes = isImage ? _decodeDataUrlBytes(dataUrl) : null;
+                        SizedBox(height: 2),
+                        Text(
+                          'Use Add Photo or Attach Cert / PDF above to save win photos, ribbons, or AKC certificates.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, color: Colors.blueGrey),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _items.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.88,
+                    ),
+                    itemBuilder: (BuildContext ctx, int idx) {
+                      final JsonObj it = _items[idx];
+                      final String dataUrl = (it['data_url'] ?? '').toString();
+                      final String mime = (it['mime_type'] ?? '').toString();
+                      final String fileName = (it['file_name'] ?? 'File').toString();
+                      final String cat = (it['category'] ?? 'show_photo').toString();
+                      final bool isImage = mime.startsWith('image/') || dataUrl.startsWith('data:image/');
+                      final Uint8List? bytes = isImage ? _decodeDataUrlBytes(dataUrl) : null;
 
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () => _openItemPreview(it),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: const Color(0xFFCBD5E1)),
-                                    color: Colors.white,
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Stack(
-                                    children: [
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          Expanded(
-                                            child: bytes != null
-                                                ? Image.memory(bytes, fit: BoxFit.cover)
-                                                : Container(
-                                                    color: const Color(0xFFFFFBEB),
-                                                    child: Column(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
-                                                      children: [
-                                                        Icon(
-                                                          mime.contains('pdf') ? Icons.picture_as_pdf : Icons.insert_drive_file,
-                                                          size: 32,
-                                                          color: const Color(0xFFB45309),
-                                                        ),
-                                                        const SizedBox(height: 4),
-                                                        const Text(
-                                                          'CERTIFICATE / PDF',
-                                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFFB45309)),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                                            color: Colors.white,
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _openItemPreview(it),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                            color: Colors.white,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: bytes != null
+                                        ? Image.memory(bytes, fit: BoxFit.cover)
+                                        : Container(
+                                            color: const Color(0xFFFFFBEB),
                                             child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisAlignment: MainAxisAlignment.center,
                                               children: [
-                                                Text(
-                                                  _categoryLabel(cat),
-                                                  style: TextStyle(
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: _categoryColor(cat),
-                                                  ),
+                                                Icon(
+                                                  mime.contains('pdf') ? Icons.picture_as_pdf : Icons.insert_drive_file,
+                                                  size: 30,
+                                                  color: const Color(0xFFB45309),
                                                 ),
-                                                Text(
-                                                  fileName,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                                                const SizedBox(height: 4),
+                                                const Text(
+                                                  'CERT / PDF',
+                                                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: Color(0xFFB45309)),
                                                 ),
                                               ],
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                      Positioned(
-                                        top: 4,
-                                        right: 4,
-                                        child: InkWell(
-                                          onTap: () => _deleteItem(it),
-                                          child: Container(
-                                            padding: const EdgeInsets.all(4),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black.withValues(alpha: 0.6),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(Icons.close, size: 13, color: Colors.white),
-                                          ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    color: Colors.white,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _categoryLabel(cat),
+                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: _categoryColor(cat)),
                                         ),
-                                      ),
-                                    ],
+                                        Text(
+                                          fileName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: InkWell(
+                                  onTap: () => _deleteItem(it),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.6),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.close, size: 12, color: Colors.white),
                                   ),
                                 ),
-                              );
-                            },
+                              ),
+                            ],
                           ),
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Done'),
+                        ),
+                      );
+                    },
+                  ),
+
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Done'),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
