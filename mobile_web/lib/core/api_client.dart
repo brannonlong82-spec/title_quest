@@ -609,4 +609,32 @@ class TitleQuestApi {
     if (res.statusCode != 200) throw Exception('Failed to prepare Canva post');
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
+
+  Future<List<JsonObj>> fetchDogGoals(String dogId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/dogs/$dogId/goals'),
+      headers: _headers,
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    final decoded = jsonDecode(res.body) as JsonObj;
+    return ((decoded['goals'] as List<dynamic>?) ?? []).cast<JsonObj>();
+  }
+
+  Future<JsonObj> addDogGoal(String dogId, JsonObj payload) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/dogs/$dogId/goals'),
+      headers: _headers,
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<void> deleteDogGoal(String dogId, String goalId) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/dogs/$dogId/goals/$goalId'),
+      headers: _headers,
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+  }
 }

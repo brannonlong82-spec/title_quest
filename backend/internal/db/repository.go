@@ -215,3 +215,4 @@ out = append(out, ev)
 }
 return out, rows.Err()
 }
+func (r *Repository) Pool() *pgxpool.Pool { return r.pool }

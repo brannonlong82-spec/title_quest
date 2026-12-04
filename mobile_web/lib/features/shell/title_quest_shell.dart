@@ -564,6 +564,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                   ),
                 )
               : PathToTitleView(
+              api: _api,
                   dogs: _dogs,
                   selectedDogIdx: _selectedDogIdx,
                   onSelectDog: (i) {
