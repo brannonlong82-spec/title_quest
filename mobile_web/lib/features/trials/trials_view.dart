@@ -1,5 +1,5 @@
-import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 
@@ -25,7 +25,7 @@ class TrialsView extends StatefulWidget {
 }
 
 class _TrialsViewState extends State<TrialsView> {
-  int _mode = 0; // 0 = Find Events (AI Discovery), 1 = Show Day Live
+  int _mode = 0; // 0 = Event Finder, 1 = Show Day Live
   String _eventScope = 'needed'; // 'needed' or 'all'
   int _selectedFilterDogIdx = -1; // -1 = entire team, >= 0 = single dog
   String _selectedState = 'ALL';
@@ -37,8 +37,7 @@ class _TrialsViewState extends State<TrialsView> {
   bool _locating = false;
 
   bool _loading = true;
-  bool _aiPowered = false;
-  String _statusMessage = 'Analyzing needed events for your roster...';
+  String _statusMessage = 'Checking verified schedules & live portals...';
 
   List<JsonObj> _events = [];
   List<JsonObj> _groundingSources = [];
@@ -56,11 +55,11 @@ class _TrialsViewState extends State<TrialsView> {
 
   static const Map<int, String> _distanceOptions = {
     0: 'Any Distance',
-    25: 'Within 25 mi',
-    50: 'Within 50 mi',
-    100: 'Within 100 mi',
-    250: 'Within 250 mi',
-    500: 'Within 500 mi',
+    25: '25 mi',
+    50: '50 mi',
+    100: '100 mi',
+    250: '250 mi',
+    500: '500 mi',
   };
 
   @override
@@ -75,7 +74,7 @@ class _TrialsViewState extends State<TrialsView> {
     super.dispose();
   }
 
-    Future<void> _useCurrentGpsLocation() async {
+  Future<void> _useCurrentGpsLocation() async {
     setState(() => _locating = true);
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -97,7 +96,7 @@ class _TrialsViewState extends State<TrialsView> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Location permission denied. Allow location access in browser/device settings or enter a City/ZIP.'),
+              content: Text('Location permission denied. Enable location in browser/device settings or enter a City/ZIP.'),
             ),
           );
         }
@@ -112,7 +111,7 @@ class _TrialsViewState extends State<TrialsView> {
         setState(() {
           _gpsLat = pos.latitude;
           _gpsLng = pos.longitude;
-          _originCtrl.text = 'Current GPS (${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)})';
+          _originCtrl.text = 'GPS (${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)})';
         });
         await _loadTrialsData();
       }
@@ -169,7 +168,6 @@ class _TrialsViewState extends State<TrialsView> {
 
       if (mounted) {
         setState(() {
-          _aiPowered = aiRes['ai_powered'] == true;
           _statusMessage = (aiRes['status_message'] ?? '').toString();
           _events = (aiRes['events'] as List<dynamic>? ?? []).cast<JsonObj>();
           _groundingSources = (aiRes['grounding_sources'] as List<dynamic>? ?? []).cast<JsonObj>();
@@ -177,9 +175,65 @@ class _TrialsViewState extends State<TrialsView> {
           _conflicts = (sched['conflicts'] as List<dynamic>? ?? []).cast<String>();
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _statusMessage = 'Offline / Local Events Mode');
+        setState(() {
+          _statusMessage = 'Offline mode • Showing direct official event portals';
+          _events = [
+            {
+              'id': 'live-akc-portal',
+              'title': 'Live AKC Event Search',
+              'host_club': 'American Kennel Club Official Calendar',
+              'city_state': _originCtrl.text.trim().isEmpty ? 'United States' : _originCtrl.text.trim(),
+              'date_range': 'Live Upcoming Dates',
+              'closes_in': 'Real-Time Closing Dates',
+              'sports_offered': ['conformation', 'agility', 'rally', 'obedience', 'scent_work', 'fast_cat'],
+              'ai_match_reason': 'Official AKC national event calendar across all Conformation and Performance sports.',
+              'registration_site': 'AKC.org',
+              'registration_url': 'https://webapps.akc.org/event-search/',
+              'data_source': 'live_portal_link',
+            },
+            {
+              'id': 'live-infodog-portal',
+              'title': 'Live InfoDog / MB-F Show Calendar',
+              'host_club': 'MB-F Superintendent & Online Entry',
+              'city_state': _selectedState == 'ALL' ? 'All States' : _selectedState,
+              'date_range': 'Live Show Clusters & Judging Programs',
+              'closes_in': 'Real-Time Premiums & Closing Dates',
+              'sports_offered': ['conformation', 'obedience', 'rally'],
+              'ai_match_reason': 'Direct MB-F / InfoDog superintendent listings, premium lists, and judging programs.',
+              'registration_site': 'InfoDog.com',
+              'registration_url': 'https://www.infodog.com/show/state_shows.htm',
+              'data_source': 'live_portal_link',
+            },
+            {
+              'id': 'live-baray-portal',
+              'title': 'Live BaRay Events Show Calendar',
+              'host_club': 'BaRay Event Services Superintendent',
+              'city_state': 'National & Regional Specialties',
+              'date_range': 'Live All-Breed & Specialty Shows',
+              'closes_in': 'Real-Time Premiums & Online Entry',
+              'sports_offered': ['conformation', 'obedience', 'rally'],
+              'ai_match_reason': 'Direct BaRay Events superintendent portal for all-breed clusters and specialties.',
+              'registration_site': 'BaRayEvents.com',
+              'registration_url': 'https://barayevents.com/entered-shows',
+              'data_source': 'live_portal_link',
+            },
+            {
+              'id': 'live-perfdog-portal',
+              'title': 'Live PerfDog Trial & Hunt Test Search',
+              'host_club': 'PerfDog Online Entry Portal',
+              'city_state': _originCtrl.text.trim().isEmpty ? 'United States' : _originCtrl.text.trim(),
+              'date_range': 'Live Opening & Closing Dates',
+              'closes_in': 'Real-Time Entry Status',
+              'sports_offered': ['agility', 'rally', 'obedience', 'scent_work'],
+              'ai_match_reason': 'Direct PerfDog search index for Agility, Rally, Obedience, Scent Work, and Hunt Tests.',
+              'registration_site': 'PerfDog.com',
+              'registration_url': 'https://app.perfdog.com/events',
+              'data_source': 'live_portal_link',
+            },
+          ];
+        });
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -270,525 +324,581 @@ class _TrialsViewState extends State<TrialsView> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<int>(
-              segments: [
-                const ButtonSegment(value: 0, icon: Icon(Icons.auto_awesome), label: Text('Find Events (AI)')),
-                ButtonSegment(
-                  value: 1,
-                  icon: const Icon(Icons.schedule),
-                  label: Text(_conflicts.isNotEmpty ? 'Show Day (${_conflicts.length} Alert)' : 'Show Day Live'),
-                ),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (s) => setState(() => _mode = s.first),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 880),
+        child: Column(
+          children: [
+            // Sleek Compact Mode Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              child: Row(
+                children: [
+                  SegmentedButton<int>(
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    segments: [
+                      const ButtonSegment(
+                        value: 0,
+                        icon: Icon(Icons.travel_explore, size: 16),
+                        label: Text('Event Finder'),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        icon: const Icon(Icons.schedule, size: 16),
+                        label: Text(_conflicts.isNotEmpty ? 'Show Day (${_conflicts.length})' : 'Show Day Live'),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (s) => setState(() => _mode = s.first),
+                  ),
+                  const Spacer(),
+                  if (_mode == 0)
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.verified_outlined, size: 14, color: Color(0xFF1E3A8A)),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                _statusMessage,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
+            Expanded(
+              child: _mode == 0 ? _buildDiscoverFeed() : _buildShowDayLive(),
+            ),
+          ],
         ),
-        Expanded(
-          child: _mode == 0 ? _buildDiscoverFeed() : _buildShowDayLive(),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildDiscoverFeed() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-      children: [
-        // AI Search & Location/State/Distance Filter Panel
-        Card(
-          color: const Color(0xFFF8FAFC),
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.auto_awesome,
-                      size: 18,
-                      color: _aiPowered ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _statusMessage,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: _aiPowered ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
+  Widget _buildSearchToolbar(bool isWide) {
+    final bool gpsActive = _gpsLat != null;
 
-                // Scope Switcher: Needed Events vs. All Events
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'needed',
-                      icon: Icon(Icons.track_changes, size: 16),
-                      label: Text('Needed for Goals'),
-                    ),
-                    ButtonSegment(
-                      value: 'all',
-                      icon: Icon(Icons.public, size: 16),
-                      label: Text('All Events'),
-                    ),
-                  ],
-                  selected: {_eventScope},
-                  onSelectionChanged: (s) {
-                    setState(() {
-                      _eventScope = s.first;
-                      if (_eventScope == 'all') _selectedFilterDogIdx = -1;
-                    });
-                    _loadTrialsData();
-                  },
-                ),
-                const SizedBox(height: 10),
-
-                // Origin + State + Distance Controls
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                                            child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            controller: _originCtrl,
-                            textInputAction: TextInputAction.search,
-                            onChanged: (_) {
-                              if (_gpsLat != null || _gpsLng != null) {
-                                setState(() {
-                                  _gpsLat = null;
-                                  _gpsLng = null;
-                                });
-                              }
-                            },
-                            onSubmitted: (_) => _loadTrialsData(),
-                            decoration: InputDecoration(
-                              labelText: 'From City, State, ZIP or GPS',
-                              prefixIcon: Icon(
-                                _gpsLat != null ? Icons.gps_fixed : Icons.place_outlined,
-                                size: 18,
-                                color: _gpsLat != null ? const Color(0xFF065F46) : null,
-                              ),
-                              suffixIcon: IconButton(
-                                tooltip: 'Use My Current Location',
-                                onPressed: _locating ? null : _useCurrentGpsLocation,
-                                icon: _locating
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : Icon(
-                                        Icons.my_location,
-                                        size: 18,
-                                        color: _gpsLat != null ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
-                                      ),
-                              ),
-                              border: const OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: _locating ? null : _useCurrentGpsLocation,
-                              icon: Icon(
-                                _gpsLat != null ? Icons.check_circle : Icons.my_location,
-                                size: 15,
-                                color: _gpsLat != null ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
-                              ),
-                              label: Text(
-                                _locating
-                                    ? 'Requesting GPS Location...'
-                                    : (_gpsLat != null ? 'Using Current GPS Location' : 'Use My Location'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: _gpsLat != null ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'State',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedState,
-                            isDense: true,
-                            isExpanded: true,
-                            items: _usStates
-                                .map((st) => DropdownMenuItem(
-                                      value: st,
-                                      child: Text(st == 'ALL' ? 'All States' : st, style: const TextStyle(fontSize: 13)),
-                                    ))
-                                .toList(),
-                            onChanged: (val) {
-                              if (val == null) return;
-                              setState(() => _selectedState = val);
-                              _loadTrialsData();
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Max Distance',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<int>(
-                            value: _maxMiles,
-                            isDense: true,
-                            isExpanded: true,
-                            items: _distanceOptions.entries
-                                .map((e) => DropdownMenuItem(
-                                      value: e.key,
-                                      child: Text(e.value, style: const TextStyle(fontSize: 13)),
-                                    ))
-                                .toList(),
-                            onChanged: (val) {
-                              if (val == null) return;
-                              setState(() => _maxMiles = val);
-                              _loadTrialsData();
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.icon(
-                      onPressed: _loading ? null : _loadTrialsData,
-                      icon: _loading
-                          ? const SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.search, size: 18),
-                      label: Text(_loading ? 'Searching...' : 'AI Search'),
-                    ),
-                  ],
-                ),
-              ],
+    final locationField = TextField(
+      controller: _originCtrl,
+      textInputAction: TextInputAction.search,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      onChanged: (_) {
+        if (_gpsLat != null || _gpsLng != null) {
+          setState(() {
+            _gpsLat = null;
+            _gpsLng = null;
+          });
+        }
+      },
+      onSubmitted: (_) => _loadTrialsData(),
+      decoration: InputDecoration(
+        labelText: 'Origin City, State or ZIP',
+        labelStyle: const TextStyle(fontSize: 12),
+        prefixIcon: Icon(
+          gpsActive ? Icons.gps_fixed : Icons.place_outlined,
+          size: 18,
+          color: gpsActive ? const Color(0xFF059669) : const Color(0xFF475569),
+        ),
+        suffixIcon: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              backgroundColor: gpsActive ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF),
+              foregroundColor: gpsActive ? const Color(0xFF065F46) : const Color(0xFF1E3A8A),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: _locating ? null : _useCurrentGpsLocation,
+            icon: _locating
+                ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(gpsActive ? Icons.check_circle : Icons.my_location, size: 14),
+            label: Text(
+              _locating ? 'Locating...' : (gpsActive ? 'GPS Active' : 'Use My Location'),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
             ),
           ),
         ),
+        suffixIconConstraints: const BoxConstraints(minHeight: 32),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        isDense: true,
+      ),
+    );
 
-        // Per-Dog Goal Filter Chips (shown when in 'Needed for Goals' mode)
-        if (_eventScope == 'needed' && widget.dogs.isNotEmpty) ...[
+    final stateDropdown = InputDecorator(
+      decoration: InputDecoration(
+        labelText: 'State',
+        labelStyle: const TextStyle(fontSize: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _selectedState,
+          isDense: true,
+          isExpanded: true,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+          items: _usStates
+              .map((st) => DropdownMenuItem(
+                    value: st,
+                    child: Text(st == 'ALL' ? 'All States' : st),
+                  ))
+              .toList(),
+          onChanged: (val) {
+            if (val == null) return;
+            setState(() => _selectedState = val);
+            _loadTrialsData();
+          },
+        ),
+      ),
+    );
+
+    final distanceDropdown = InputDecorator(
+      decoration: InputDecoration(
+        labelText: 'Radius',
+        labelStyle: const TextStyle(fontSize: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: _maxMiles,
+          isDense: true,
+          isExpanded: true,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+          items: _distanceOptions.entries
+              .map((e) => DropdownMenuItem(
+                    value: e.key,
+                    child: Text(e.value),
+                  ))
+              .toList(),
+          onChanged: (val) {
+            if (val == null) return;
+            setState(() => _maxMiles = val);
+            _loadTrialsData();
+          },
+        ),
+      ),
+    );
+
+    final searchButton = SizedBox(
+      height: 42,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onPressed: _loading ? null : _loadTrialsData,
+        icon: _loading
+            ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.search, size: 18),
+        label: Text(_loading ? 'Searching' : 'Search', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+      ),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Filter Pill Strip: Needed vs All + Roster Chips
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
                 ChoiceChip(
-                  label: const Text('Entire Team'),
-                  selected: _selectedFilterDogIdx == -1,
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.track_changes, size: 15),
+                  label: const Text('Needed for Goals', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  selected: _eventScope == 'needed' && _selectedFilterDogIdx == -1,
                   onSelected: (_) {
-                    setState(() => _selectedFilterDogIdx = -1);
+                    setState(() {
+                      _eventScope = 'needed';
+                      _selectedFilterDogIdx = -1;
+                    });
                     _loadTrialsData();
                   },
                 ),
-                const SizedBox(width: 8),
-                ...List.generate(widget.dogs.length, (i) {
-                  final d = widget.dogs[i];
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text('${d.callName} (${d.targetCode})'),
-                      selected: _selectedFilterDogIdx == i,
-                      onSelected: (_) {
-                        setState(() => _selectedFilterDogIdx = i);
-                        _loadTrialsData();
-                      },
-                    ),
-                  );
-                }),
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.public, size: 15),
+                  label: const Text('All Events', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  selected: _eventScope == 'all',
+                  onSelected: (_) {
+                    setState(() {
+                      _eventScope = 'all';
+                      _selectedFilterDogIdx = -1;
+                    });
+                    _loadTrialsData();
+                  },
+                ),
+                if (widget.dogs.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Container(width: 1, height: 20, color: const Color(0xFFE2E8F0)),
+                  const SizedBox(width: 10),
+                  ...List.generate(widget.dogs.length, (i) {
+                    final d = widget.dogs[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('${d.callName} • ${d.targetCode}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        selected: _eventScope == 'needed' && _selectedFilterDogIdx == i,
+                        onSelected: (_) {
+                          setState(() {
+                            _eventScope = 'needed';
+                            _selectedFilterDogIdx = i;
+                          });
+                          _loadTrialsData();
+                        },
+                      ),
+                    );
+                  }),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 12),
-        ],
 
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(
-              child: Column(
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 12),
-                  Text(
-                    'Checking verified club schedules & live portals...',
-                    style: TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (_events.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Column(
+          // Unified Proportional Search Row (Responsive Desktop vs Mobile)
+          if (isWide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Icon(Icons.travel_explore, size: 36, color: Colors.blueGrey),
+                Expanded(flex: 5, child: locationField),
+                const SizedBox(width: 8),
+                SizedBox(width: 120, child: stateDropdown),
+                const SizedBox(width: 8),
+                SizedBox(width: 135, child: distanceDropdown),
+                const SizedBox(width: 8),
+                searchButton,
+              ],
+            )
+          else
+            Column(
+              children: [
+                locationField,
                 const SizedBox(height: 8),
-                const Text(
-                  'No matching events within those filters.',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Try expanding Max Distance to "Any Distance", switching State to "All States", or toggling "All Events".',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () {
-                    setState(() {
-                      _selectedState = 'ALL';
-                      _maxMiles = 0;
-                      _eventScope = 'all';
-                    });
-                    _loadTrialsData();
-                  },
-                  child: const Text('Show All Nationwide Events'),
+                Row(
+                  children: [
+                    Expanded(flex: 3, child: stateDropdown),
+                    const SizedBox(width: 8),
+                    Expanded(flex: 3, child: distanceDropdown),
+                    const SizedBox(width: 8),
+                    searchButton,
+                  ],
                 ),
               ],
             ),
-          )
-        else
-          ..._events.map((ev) {
-            final unseenAlerts = _findUnseenJudgeAlerts(ev);
-            final isMajor = ev['is_major_cluster'] == true;
-            final isFeatured = ev['is_featured_sponsor'] == true;
-            final aiReason = (ev['ai_match_reason'] ?? '').toString();
-            final sports = (ev['sports_offered'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-            final neededDogs = (ev['needed_for_dogs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-            final dist = ev['distance_miles'];
+        ],
+      ),
+    );
+  }
 
-            return Card(
-              margin: const EdgeInsets.only(bottom: 14),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (ev['data_source'] == 'verified_db')
-                          Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFFA7F3D0)),
-                            ),
-                            child: const Text(
-                              'VERIFIED SCHEDULE',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
-                            ),
-                          ),
-                        if (isFeatured)
-                          Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: Colors.amber.shade200, borderRadius: BorderRadius.circular(6)),
-                            child: const Text('FEATURED CLUB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-                          ),
-                        if (isMajor)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(6)),
-                            child: const Text(
-                              '3–5 PT MAJOR CLUSTER',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
-                            ),
-                          ),
-                        const Spacer(),
-                        if (dist != null && dist != 0)
-                          Text(
-                            '~$dist mi',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.blueGrey),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text((ev['title'] ?? '').toString(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                    Text(
-                      '${ev['host_club']} • ${ev['city_state']}',
-                      style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
-                    ),
-                    if (aiReason.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'Why enter: $aiReason',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF1E3A8A)),
-                        ),
+  Widget _buildDiscoverFeed() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 660;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+          children: [
+            _buildSearchToolbar(isWide),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: Column(
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 12),
+                      Text(
+                        'Checking verified schedules & live portals...',
+                        style: TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
                       ),
                     ],
+                  ),
+                ),
+              )
+            else if (_events.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.travel_explore, size: 36, color: Colors.blueGrey),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.event, size: 15, color: Colors.teal),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            '${ev['date_range']}',
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
-                          ),
-                        ),
-                        const Icon(Icons.timer_outlined, size: 15, color: Colors.deepOrange),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${ev['closes_in']}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.deepOrange),
-                        ),
-                      ],
+                    const Text(
+                      'No matching events within those filters.',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        ...neededDogs.map(
-                          (dogName) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: const Color(0xFFFEF3C7),
-                            label: Text(
-                              'Needed: $dogName',
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                        ...sports.map(
-                          (s) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(s.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                        ...unseenAlerts.map(
-                          (alert) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: Colors.green.shade100,
-                            avatar: const Icon(Icons.verified_user, size: 14, color: Colors.green),
-                            label: Text(
-                              alert,
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade900),
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Try expanding Radius to "Any Distance", switching State to "All States", or selecting "All Events".',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                     ),
-                    const Divider(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () => _openRegistrationLink(ev),
-                            icon: const Icon(Icons.open_in_new, size: 16),
-                            label: Text(
-                              'Register (${ev['registration_site'] ?? 'Online'})',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _addEventToSchedule(ev),
-                          icon: const Icon(Icons.add_task, size: 16),
-                          label: const Text('+ Schedule', style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () {
+                        setState(() {
+                          _selectedState = 'ALL';
+                          _maxMiles = 0;
+                          _eventScope = 'all';
+                        });
+                        _loadTrialsData();
+                      },
+                      child: const Text('Reset Filters'),
                     ),
                   ],
                 ),
-              ),
-            );
-          }),
+              )
+            else
+              ..._events.map((ev) {
+                final unseenAlerts = _findUnseenJudgeAlerts(ev);
+                final isMajor = ev['is_major_cluster'] == true;
+                final isFeatured = ev['is_featured_sponsor'] == true;
+                final isPortal = ev['data_source'] == 'live_portal_link';
+                final isVerifiedDb = ev['data_source'] == 'verified_db';
+                final aiReason = (ev['ai_match_reason'] ?? '').toString();
+                final sports = (ev['sports_offered'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+                final neededDogs = (ev['needed_for_dogs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+                final dist = ev['distance_miles'];
 
-        // Grounding Web Citations (when returned by Google Search Grounding)
-        if (_groundingSources.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          const Text(
-            'Verified Event Sources (Google Search Grounding):',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _groundingSources.take(5).map((src) {
-              final title = (src['title'] ?? 'Event Source').toString();
-              final url = (src['url'] ?? '').toString();
-              return ActionChip(
-                visualDensity: VisualDensity.compact,
-                avatar: const Icon(Icons.link, size: 14),
-                label: Text(title, style: const TextStyle(fontSize: 11)),
-                onPressed: () async {
-                  final u = Uri.tryParse(url);
-                  if (u != null) await launchUrl(u, mode: LaunchMode.externalApplication);
-                },
-              );
-            }).toList(),
-          ),
-        ],
-      ],
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (isVerifiedDb)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                                ),
+                                child: const Text(
+                                  'VERIFIED SCHEDULE',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
+                                ),
+                              ),
+                            if (isPortal)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF6FF),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: const Color(0xFF93C5FD)),
+                                ),
+                                child: const Text(
+                                  'LIVE PORTAL',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A)),
+                                ),
+                              ),
+                            if (isFeatured)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: Colors.amber.shade200, borderRadius: BorderRadius.circular(6)),
+                                child: const Text('FEATURED CLUB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+                              ),
+                            if (isMajor && !isPortal)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(6)),
+                                child: const Text(
+                                  '3–5 PT MAJOR CLUSTER',
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                                ),
+                              ),
+                            const Spacer(),
+                            if (dist != null && dist != 0)
+                              Text(
+                                '~$dist mi',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.blueGrey),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text((ev['title'] ?? '').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        Text(
+                          '${ev['host_club']} • ${ev['city_state']}',
+                          style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                        ),
+                        if (aiReason.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Text(
+                              aiReason,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(Icons.event, size: 15, color: Colors.teal),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                '${ev['date_range']}',
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                              ),
+                            ),
+                            const Icon(Icons.timer_outlined, size: 15, color: Colors.deepOrange),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${ev['closes_in']}',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.deepOrange),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ...neededDogs.map(
+                              (dogName) => Chip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: const Color(0xFFFEF3C7),
+                                label: Text(
+                                  'Needed: $dogName',
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                            ...sports.map(
+                              (s) => Chip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(s.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                            ...unseenAlerts.map(
+                              (alert) => Chip(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: Colors.green.shade100,
+                                avatar: const Icon(Icons.verified_user, size: 14, color: Colors.green),
+                                label: Text(
+                                  alert,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade900),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (!isPortal) ...[
+                              OutlinedButton.icon(
+                                onPressed: () => _addEventToSchedule(ev),
+                                icon: const Icon(Icons.add_task, size: 16),
+                                label: const Text('Add to Schedule', style: TextStyle(fontSize: 12)),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            FilledButton.icon(
+                              onPressed: () => _openRegistrationLink(ev),
+                              icon: const Icon(Icons.open_in_new, size: 16),
+                              label: Text(
+                                isPortal
+                                    ? 'Search on ${ev['registration_site'] ?? 'Portal'}'
+                                    : 'Register (${ev['registration_site'] ?? 'Online'})',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+
+            if (_groundingSources.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Verified Event Sources:',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _groundingSources.take(5).map((src) {
+                  final title = (src['title'] ?? 'Event Source').toString();
+                  final url = (src['url'] ?? '').toString();
+                  return ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.link, size: 14),
+                    label: Text(title, style: const TextStyle(fontSize: 11)),
+                    onPressed: () async {
+                      final u = Uri.tryParse(url);
+                      if (u != null) await launchUrl(u, mode: LaunchMode.externalApplication);
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
