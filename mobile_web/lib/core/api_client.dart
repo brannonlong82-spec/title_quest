@@ -658,4 +658,44 @@ class TitleQuestApi {
       throw Exception(res.body.isNotEmpty ? res.body : 'Failed to save dog photo & socials');
     }
   }
+
+  Future<List<JsonObj>> fetchShowAlbum(String dogId, {String logKey = ''}) async {
+    final uri = Uri.parse('$baseUrl/dogs/$dogId/album').replace(
+      queryParameters: logKey.isNotEmpty ? {'log_key': logKey} : null,
+    );
+    final res = await http.get(uri, headers: _headers);
+    if (res.statusCode >= 400) throw Exception(res.body);
+    final decoded = jsonDecode(res.body) as JsonObj;
+    return ((decoded['items'] as List<dynamic>?) ?? []).cast<JsonObj>();
+  }
+
+  Future<JsonObj> uploadShowAlbumItem(String dogId, JsonObj payload) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/dogs/$dogId/album'),
+      headers: _headers,
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<void> deleteShowAlbumItem(String dogId, String itemId) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/dogs/$dogId/album/$itemId'),
+      headers: _headers,
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+  }
+
+  Future<JsonObj> saveQuickLogEntry(JsonObj payload) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/logs'),
+      headers: _headers,
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to save show log');
+    }
+    return jsonDecode(res.body) as JsonObj;
+  }
 }

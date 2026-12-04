@@ -9,11 +9,11 @@ import '../../models/dog_profile.dart';
 import '../auth/auth_screen.dart';
 import '../kennel/kennel_view.dart';
 import '../logs/center_action_menu.dart';
-import '../logs/quick_log_sheet.dart';
 import '../my_team/dog_form_sheet.dart';
 import '../my_team/my_team_view.dart';
 import '../ocr/ocr_scanner_sheet.dart';
 import '../path_title/path_to_title_view.dart';
+import 'quick_log_sheet.dart';
 import '../subscription/subscription_sheet.dart';
 import '../trials/trials_view.dart';
 
@@ -153,7 +153,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           }
 
           return ShowHistoryItem(
-            id: (j['id'] ?? '').toString(),
+              id: (j['id'] ?? '').toString(),
+              sport: (j['sport'] ?? '').toString(),
             eventName: (j['event_name'] ?? 'AKC Event').toString(),
             dateLabel: (j['event_date'] ?? '').toString(),
             className: (j['class_name'] ?? '').toString(),
@@ -302,33 +303,37 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
-  void _openQuickLogSheet([int? dogIndex, String? prefillEvent, String? prefillJudge]) {
+  void _openQuickLogSheet([
+    int? dogIndex,
+    String? prefillEvent,
+    String? prefillJudge,
+    String? prefillClass,
+  ]) {
     if (_dogs.isEmpty) {
       _openAddDogSheet();
       return;
     }
-    final division = (_currentUser?['akc_division'] as String?)?.isNotEmpty == true
-        ? _currentUser!['akc_division'] as String
-        : 'Division 4 (Midwest)';
+    final int initialIdx = (dogIndex ?? _selectedDogIdx).clamp(0, _dogs.length - 1);
+    final String division = (_currentUser?['akc_division'] ?? 'Division 4 (Midwest)').toString();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => QuickLogSheet(api: _api, 
+      builder: (_) => QuickLogSheet(
+        api: _api,
         dogs: _dogs,
-        initialDogIndex: dogIndex ?? _selectedDogIdx,
+        initialDogIndex: initialIdx,
         akcDivision: division,
+        historyByDogId: _historyByDogId,
         prefillEvent: prefillEvent,
+        prefillClass: prefillClass,
         prefillJudge: prefillJudge,
-        onSaved: (dogCallName) async {
-          final messenger = ScaffoldMessenger.of(context);
+        onSaved: () async {
           await _loadRosterFromSupabase();
-          messenger.showSnackBar(
-            SnackBar(content: Text('Saved to Supabase for $dogCallName!')),
-          );
+          await _loadRoadmapForSelectedDog();
         },
       ),
     );
@@ -624,7 +629,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
               required String className,
               required String judgeName,
             }) {
-              _openQuickLogSheet(dogIndex, eventName, judgeName);
+              _openQuickLogSheet(dogIndex, eventName, judgeName, className);
             },
           ),
           HealthRecordsTab(

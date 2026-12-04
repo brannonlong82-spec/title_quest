@@ -5,6 +5,7 @@ import '../../models/dog_profile.dart';
 
 class ShowHistoryItem {
   final String id;
+  final String sport;
   final String eventName;
   final String dateLabel;
   final String className;
@@ -15,6 +16,7 @@ class ShowHistoryItem {
 
   ShowHistoryItem({
     this.id = '',
+    this.sport = '',
     required this.eventName,
     required this.dateLabel,
     required this.className,
@@ -247,7 +249,11 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     int parsedHistoryQs = 0;
     final RegExp ptRegex = RegExp(r'(\d+)\s*-?\s*Pt', caseSensitive: false);
 
-    for (final ShowHistoryItem h in history) {
+    final List<ShowHistoryItem> sportHistory = history
+        .where((ShowHistoryItem h) => h.sport.isEmpty || h.sport.toLowerCase() == sport)
+        .toList();
+
+    for (final ShowHistoryItem h in sportHistory) {
       final String j = h.judgeName.trim().toLowerCase();
       if (j.isNotEmpty && (sport == 'conformation' || h.isMajorOrQ)) {
         uniqueJudges.add(j);
@@ -268,7 +274,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     }
 
     final int judgesCount = uniqueJudges.length;
-    final ShowHistoryItem? latestEvent = history.isNotEmpty ? history.first : null;
+    final ShowHistoryItem? latestEvent = sportHistory.isNotEmpty ? sportHistory.first : null;
 
     if (sport == 'conformation') {
       final int ptsReq = reqCount > 0 ? reqCount : (targetCode == 'GCH' ? 25 : 15);
@@ -276,7 +282,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
       const int judgesReq = 3;
 
       // Chronological list of completed Major events (oldest first -> Major 1, Major 2, ...)
-      final List<ShowHistoryItem> majorEvents = history
+      final List<ShowHistoryItem> majorEvents = sportHistory
           .where((ShowHistoryItem h) =>
               h.isMajorOrQ || h.resultBadge.toUpperCase().contains('MAJOR'))
           .toList()
@@ -361,7 +367,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
         ? 3
         : 2;
 
-    final List<ShowHistoryItem> qEvents = history
+    final List<ShowHistoryItem> qEvents = sportHistory
         .where((ShowHistoryItem h) => h.isMajorOrQ)
         .toList()
         .reversed
