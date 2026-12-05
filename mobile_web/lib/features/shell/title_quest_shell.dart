@@ -1,6 +1,5 @@
 import '../../core/utils/k9_haptics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../core/widgets/k9_icon_badges.dart';
 import '../health/health_records_tab.dart';
 import '../health/heat_tracker_sheet.dart';
 import 'dart:convert';
@@ -698,30 +697,30 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) { K9Haptics.tap(); setState(() => _tabIndex = i); },
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: K9NavIcon(icon: LucideIcons.dog),
-            selectedIcon: K9NavIcon(icon: LucideIcons.dog, selected: true),
+            icon: Image.asset('assets/icons/nav/MyTeam.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
+            selectedIcon: Image.asset('assets/icons/nav/MyTeam.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'My Team',
           ),
           NavigationDestination(
-            icon: K9NavIcon(icon: LucideIcons.trophy),
-            selectedIcon: K9NavIcon(icon: LucideIcons.trophy, selected: true),
+            icon: Image.asset('assets/icons/nav/PathTitle.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
+            selectedIcon: Image.asset('assets/icons/nav/PathTitle.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'Path to Title',
           ),
           NavigationDestination(
-            icon: K9NavIcon(icon: LucideIcons.calendarDays),
-            selectedIcon: K9NavIcon(icon: LucideIcons.calendarDays, selected: true),
+            icon: Image.asset('assets/icons/nav/Trials.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
+            selectedIcon: Image.asset('assets/icons/nav/Trials.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'Trials',
           ),
           NavigationDestination(
-            icon: K9NavIcon(icon: LucideIcons.heartPulse),
-            selectedIcon: K9NavIcon(icon: LucideIcons.heartPulse, selected: true),
+            icon: Image.asset('assets/icons/nav/Health.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
+            selectedIcon: Image.asset('assets/icons/nav/Health.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'Health',
           ),
           NavigationDestination(
-            icon: K9NavIcon(icon: LucideIcons.award),
-            selectedIcon: K9NavIcon(icon: LucideIcons.award, selected: true),
+            icon: Image.asset('assets/icons/nav/Kennel.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
+            selectedIcon: Image.asset('assets/icons/nav/Kennel.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'Kennel',
           ),
         ],
