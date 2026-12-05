@@ -125,8 +125,8 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
   };
 
   late int _dogIdx;
-  late String _selectedSport;
-  late String _selectedEventClass;
+  late List<String> _selectedSports;
+  late Map<String, String> _selectedClassBySport;
   String _selectedShowPreset = '__custom__';
 
   final TextEditingController _eventCtrl = TextEditingController();
@@ -147,13 +147,17 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
   List<JsonObj> _knownShowOptions = <JsonObj>[];
 
   DogProfile get _dog => widget.dogs[_dogIdx];
+  String get _primarySelectedSport => _selectedSports.first;
 
   @override
   void initState() {
     super.initState();
     _dogIdx = widget.initialDogIndex.clamp(0, widget.dogs.length - 1);
-    _selectedSport = _normalizeSport(_dog.activeSport);
-    _selectedEventClass = _defaultClassForSport(_selectedSport, _dog.sex);
+    final String initSport = _normalizeSport(_dog.activeSport);
+    _selectedSports = <String>[initSport];
+    _selectedClassBySport = <String, String>{
+      initSport: _defaultClassForSport(initSport, _dog.sex),
+    };
 
     if (widget.prefillEvent != null && widget.prefillEvent!.trim().isNotEmpty) {
       _eventCtrl.text = widget.prefillEvent!.trim();
@@ -162,11 +166,11 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
       _judgeCtrl.text = widget.prefillJudge!.trim();
     }
     if (widget.prefillClass != null && widget.prefillClass!.trim().isNotEmpty) {
-      final List<String> opts = _classesForSport(_selectedSport);
+      final List<String> opts = _classesForSport(initSport);
       if (opts.contains(widget.prefillClass!.trim())) {
-        _selectedEventClass = widget.prefillClass!.trim();
+        _selectedClassBySport[initSport] = widget.prefillClass!.trim();
       } else {
-        _selectedEventClass = '__custom_class__';
+        _selectedClassBySport[initSport] = '__custom_class__';
         _customClassCtrl.text = widget.prefillClass!.trim();
       }
     }
@@ -199,14 +203,12 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
     if (sport == 'conformation') {
       return sex.toUpperCase() == 'M' ? 'Open Dog' : 'Open Bitch';
     }
-    final List<String> list = _classesForSport(sport);
-    return list.first;
+    return _classesForSport(sport).first;
   }
 
   void _buildShowPresets() {
     final Map<String, JsonObj> seen = <String, JsonObj>{};
 
-    // Pull recent logged shows across the user's roster
     for (final List<ShowHistoryItem> logs in widget.historyByDogId.values) {
       for (final ShowHistoryItem item in logs) {
         final String name = item.eventName.trim();
@@ -282,7 +284,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
   }
 
   Future<void> _recalcConformationPoints() async {
-    if (_selectedSport != 'conformation') return;
+    if (!_selectedSports.contains('conformation')) return;
     try {
       final JsonObj res = await widget.api.calculatePoints(
         division: widget.akcDivision.isNotEmpty ? widget.akcDivision : 'Division 4 (Midwest)',
@@ -309,22 +311,106 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
   void _onSelectDog(int idx) {
     setState(() {
       _dogIdx = idx;
-      _selectedSport = _normalizeSport(_dog.activeSport);
-      _selectedEventClass = _defaultClassForSport(_selectedSport, _dog.sex);
+      final String initSport = _normalizeSport(_dog.activeSport);
+      _selectedSports = <String>[initSport];
+      _selectedClassBySport = <String, String>{
+        initSport: _defaultClassForSport(initSport, _dog.sex),
+      };
       _dogGoals = <JsonObj>[];
     });
     _loadDogGoalsAndSchedule();
     _recalcConformationPoints();
   }
 
-  void _onSelectSport(String sport) {
-    setState(() {
-      _selectedSport = sport;
-      _selectedEventClass = _defaultClassForSport(sport, _dog.sex);
-    });
-    if (sport == 'conformation') {
-      _recalcConformationPoints();
-    }
+  Future<void> _openMultiSportDropdown(List<String> orderedSports, Set<String> goalSports) async {
+    final Set<String> tempSelected = Set<String>.from(_selectedSports);
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext ctx, StateSetter setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Select Sport / Venue Disciplines', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              SizedBox(height: 2),
+              Text(
+                'Check one or multiple sports if qualifying across disciplines',
+                style: TextStyle(fontSize: 12, color: Colors.blueGrey, fontWeight: FontWeight.normal),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: orderedSports.map((String sp) {
+                final bool checked = tempSelected.contains(sp);
+                final bool isGoal = goalSports.contains(sp);
+                return CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: checked,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Row(
+                    children: [
+                      Text(
+                        _sportLabels[sp] ?? sp.toUpperCase(),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
+                      if (isGoal) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDBEAFE),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'ACTIVE GOAL',
+                            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  onChanged: (bool? val) {
+                    setDialogState(() {
+                      if (val == true) {
+                        tempSelected.add(sp);
+                      } else if (tempSelected.length > 1) {
+                        tempSelected.remove(sp);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                setState(() {
+                  _selectedSports = orderedSports.where((String s) => tempSelected.contains(s)).toList();
+                  for (final String sp in _selectedSports) {
+                    _selectedClassBySport.putIfAbsent(sp, () => _defaultClassForSport(sp, _dog.sex));
+                  }
+                });
+                if (_selectedSports.contains('conformation')) {
+                  _recalcConformationPoints();
+                }
+                Navigator.pop(ctx);
+              },
+              child: Text('Done (${tempSelected.length})'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -349,54 +435,59 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
     final String eventName = _eventCtrl.text.trim().isEmpty
         ? 'AKC Sanctioned Trial'
         : _eventCtrl.text.trim();
-    final String resolvedClass = _selectedEventClass == '__custom_class__'
-        ? (_customClassCtrl.text.trim().isEmpty
-            ? (_sportLabels[_selectedSport] ?? 'Regular Class')
-            : _customClassCtrl.text.trim())
-        : _selectedEventClass;
     final String judge = _judgeCtrl.text.trim().isEmpty ? 'AKC Judge' : _judgeCtrl.text.trim();
     final double parsedScore = double.tryParse(_scoreCtrl.text.trim()) ?? 0.0;
     final int? parsedPlace = _placement == 'none' ? null : int.tryParse(_placement);
-
-    final bool isConf = _selectedSport == 'conformation';
-    int pointsToSave = 0;
-    if (isConf) {
-      pointsToSave = _livePoints;
-    } else if (_selectedSport == 'fast_cat' && _perfOutcome == 'q') {
-      pointsToSave = parsedScore.round() > 0 ? parsedScore.round() : 10;
-    } else if (_perfOutcome == 'q') {
-      pointsToSave = 1;
-    }
 
     setState(() => _saving = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
     try {
-      await widget.api.saveQuickLogEntry(<String, dynamic>{
-        'dog_id': _dog.id,
-        'event_name': eventName,
-        'event_date': _formatIsoDate(_eventDate),
-        'sport': _selectedSport,
-        'class_name': resolvedClass,
-        'outcome': isConf ? (_livePoints > 0 ? 'winners' : 'shown') : _perfOutcome,
-        'score': parsedScore,
-        'placement': ?parsedPlace,
-        'points_earned': pointsToSave,
-        'is_major': isConf ? _liveMajor : false,
-        'dogs_defeated': isConf ? _dogsDefeated : 0,
-        'judge_name': judge,
-        'notes': _notesCtrl.text.trim(),
-      });
+      for (final String sp in _selectedSports) {
+        final bool isConf = sp == 'conformation';
+        final String rawCls = _selectedClassBySport[sp] ?? _defaultClassForSport(sp, _dog.sex);
+        final String resolvedClass = rawCls == '__custom_class__'
+            ? (_customClassCtrl.text.trim().isEmpty
+                ? (_sportLabels[sp] ?? 'Regular Class')
+                : _customClassCtrl.text.trim())
+            : rawCls;
+
+        int pointsToSave = 0;
+        if (isConf) {
+          pointsToSave = _livePoints;
+        } else if (sp == 'fast_cat' && _perfOutcome == 'q') {
+          pointsToSave = parsedScore.round() > 0 ? parsedScore.round() : 10;
+        } else if (_perfOutcome == 'q') {
+          pointsToSave = 1;
+        }
+
+        await widget.api.saveQuickLogEntry(<String, dynamic>{
+          'dog_id': _dog.id,
+          'event_name': eventName,
+          'event_date': _formatIsoDate(_eventDate),
+          'sport': sp,
+          'class_name': resolvedClass,
+          'outcome': isConf ? (_livePoints > 0 ? 'winners' : 'shown') : _perfOutcome,
+          'score': parsedScore,
+          'placement': ?parsedPlace,
+          'points_earned': pointsToSave,
+          'is_major': isConf ? _liveMajor : false,
+          'dogs_defeated': isConf ? _dogsDefeated : 0,
+          'judge_name': judge,
+          'notes': _notesCtrl.text.trim(),
+        });
+      }
 
       await widget.onSaved();
       if (mounted) Navigator.pop(context);
 
+      final String sportsSummary = _selectedSports.map((String s) => _sportLabels[s] ?? s).join(', ');
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            isConf
-                ? 'Logged $eventName ($resolvedClass • $_livePoints Pt${_livePoints == 1 ? "" : "s"}) for ${_dog.callName}!'
-                : 'Logged ${_perfOutcome.toUpperCase()} in $resolvedClass at $eventName for ${_dog.callName}!',
+            _selectedSports.length > 1
+                ? 'Logged $eventName across ${_selectedSports.length} sports ($sportsSummary) for ${_dog.callName}!'
+                : 'Logged $eventName ($sportsSummary) for ${_dog.callName}!',
           ),
         ),
       );
@@ -412,10 +503,9 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isConf = _selectedSport == 'conformation';
-    final List<String> classOptions = _classesForSport(_selectedSport);
+    final bool hasConformation = _selectedSports.contains('conformation');
+    final bool hasPerformance = _selectedSports.any((String s) => s != 'conformation');
 
-    // Order sports so the dog's active goals appear first
     final Set<String> goalSports = <String>{
       _normalizeSport(_dog.activeSport),
       ..._dogGoals.map((JsonObj g) => _normalizeSport((g['sport'] ?? '').toString())),
@@ -424,6 +514,10 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
       ...goalSports,
       ..._sportLabels.keys.where((String k) => !goalSports.contains(k)),
     ];
+
+    final String selectedSportsSummary = _selectedSports
+        .map((String s) => _sportLabels[s] ?? s.toUpperCase())
+        .join('  •  ');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -450,7 +544,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                         style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
                       ),
                       Text(
-                        'Select dog, show/trial, and the exact event/class for this Q or win',
+                        'Select dog, one or more sports, and the event/class for each Q or win',
                         style: TextStyle(fontSize: 11, color: Colors.blueGrey),
                       ),
                     ],
@@ -480,81 +574,98 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
             ),
             const SizedBox(height: 12),
 
-            // 2. Sport Selector (Which sport was the Q / result in?)
+            // 2. Multi-Select Sport / Venue Discipline Dropdown
             const Text(
-              '1. Sport / Venue Discipline',
+              '1. Sport / Venue Discipline (Select One or Multiple)',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
             ),
             const SizedBox(height: 6),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: orderedSports.map((String sp) {
-                  final bool isGoalSport = goalSports.contains(sp);
-                  final bool selected = _selectedSport == sp;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: isGoalSport
-                          ? Icon(
-                              Icons.flag,
-                              size: 14,
-                              color: selected ? const Color(0xFF1E3A8A) : Colors.teal,
-                            )
-                          : null,
-                      label: Text(
-                        _sportLabels[sp] ?? sp.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        ),
-                      ),
-                      selected: selected,
-                      onSelected: (_) => _onSelectSport(sp),
-                    ),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _openMultiSportDropdown(orderedSports, goalSports),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  prefixIcon: Icon(Icons.flag_outlined, size: 19),
+                  suffixIcon: Icon(Icons.arrow_drop_down),
+                ),
+                child: Text(
+                  selectedSportsSummary,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            if (_selectedSports.length > 1) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _selectedSports.map((String sp) {
+                  return InputChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(_sportLabels[sp] ?? sp, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                    onDeleted: () {
+                      setState(() {
+                        _selectedSports.remove(sp);
+                        _selectedClassBySport.remove(sp);
+                      });
+                    },
                   );
                 }).toList(),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
 
-            // 3. Specific AKC Event / Class Selector (What event was the Q in?)
+            // 3. Qualifying Event / Class Selector for each selected sport
             Text(
-              isConf ? '2. Conformation Class' : '2. Qualifying Event / Class (What the Q Was In)',
+              _selectedSports.length > 1
+                  ? '2. Qualifying Event / Class per Selected Sport'
+                  : (hasConformation
+                      ? '2. Conformation Class'
+                      : '2. Qualifying Event / Class (What the Q Was In)'),
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
             ),
             const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              key: ValueKey<String>('cls_${_selectedSport}_$_selectedEventClass'),
-              initialValue: classOptions.contains(_selectedEventClass)
-                  ? _selectedEventClass
-                  : '__custom_class__',
-              isExpanded: true,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                isDense: true,
-                prefixIcon: Icon(Icons.emoji_events_outlined, size: 19),
-              ),
-              items: [
-                ...classOptions.map(
-                  (String c) => DropdownMenuItem<String>(
-                    value: c,
-                    child: Text(c, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            ..._selectedSports.map((String sp) {
+              final List<String> classOptions = _classesForSport(sp);
+              final String currentVal = _selectedClassBySport[sp] ?? _defaultClassForSport(sp, _dog.sex);
+              return Padding(
+                padding: EdgeInsets.only(bottom: _selectedSports.length > 1 ? 8 : 0),
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey<String>('cls_${sp}_$currentVal'),
+                  initialValue: classOptions.contains(currentVal) ? currentVal : '__custom_class__',
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: _selectedSports.length > 1 ? '${_sportLabels[sp]} Class / Event' : null,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.emoji_events_outlined, size: 19),
                   ),
+                  items: [
+                    ...classOptions.map(
+                      (String c) => DropdownMenuItem<String>(
+                        value: c,
+                        child: Text(c, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                    const DropdownMenuItem<String>(
+                      value: '__custom_class__',
+                      child: Text(
+                        'Other / Custom Event or Class...',
+                        style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                  onChanged: (String? val) {
+                    if (val != null) {
+                      setState(() => _selectedClassBySport[sp] = val);
+                    }
+                  },
                 ),
-                const DropdownMenuItem<String>(
-                  value: '__custom_class__',
-                  child: Text('Other / Custom Event or Class...', style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
-                ),
-              ],
-              onChanged: (String? val) {
-                if (val != null) {
-                  setState(() => _selectedEventClass = val);
-                }
-              },
-            ),
-            if (_selectedEventClass == '__custom_class__') ...[
+              );
+            }),
+            if (_selectedClassBySport.values.contains('__custom_class__')) ...[
               const SizedBox(height: 8),
               TextField(
                 controller: _customClassCtrl,
@@ -568,7 +679,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
             ],
             const SizedBox(height: 12),
 
-            // 4. Show / Trial Picker (Select from scheduled/recent shows or enter custom)
+            // 4. Show / Trial Picker
             const Text(
               '3. Show / Trial & Date',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
@@ -603,7 +714,10 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                   }),
                   const DropdownMenuItem<String>(
                     value: '__custom__',
-                    child: Text('+ Enter a New Show / Trial Name...', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      '+ Enter a New Show / Trial Name...',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
                 onChanged: (String? val) {
@@ -621,14 +735,13 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                       }
                       final String sp = (match['sport'] ?? '').toString();
                       if (sp.isNotEmpty && _sportLabels.containsKey(sp)) {
-                        _selectedSport = sp;
+                        if (!_selectedSports.contains(sp)) {
+                          _selectedSports.add(sp);
+                        }
                         final String cls = (match['class_name'] ?? '').toString();
                         final List<String> opts = _classesForSport(sp);
-                        if (opts.contains(cls)) {
-                          _selectedEventClass = cls;
-                        } else {
-                          _selectedEventClass = _defaultClassForSport(sp, _dog.sex);
-                        }
+                        _selectedClassBySport[sp] =
+                            opts.contains(cls) ? cls : _defaultClassForSport(sp, _dog.sex);
                       }
                     }
                   });
@@ -670,7 +783,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
             const SizedBox(height: 12),
 
             // 5. Outcome / Points / Score
-            if (isConf) ...[
+            if (hasConformation) ...[
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
@@ -708,7 +821,9 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                   ],
                 ),
               ),
-            ] else ...[
+              if (hasPerformance) const SizedBox(height: 10),
+            ],
+            if (hasPerformance) ...[
               SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<String>(
@@ -730,10 +845,10 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                         controller: _scoreCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: InputDecoration(
-                          labelText: _selectedSport == 'fast_cat'
+                          labelText: _primarySelectedSport == 'fast_cat'
                               ? 'Points Earned (optional)'
                               : 'Score / Time (optional)',
-                          hintText: _selectedSport == 'rally' ? 'e.g., 98' : 'e.g., 100',
+                          hintText: _primarySelectedSport == 'rally' ? 'e.g., 98' : 'e.g., 100',
                           border: const OutlineInputBorder(),
                           isDense: true,
                         ),
@@ -802,12 +917,18 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
               child: FilledButton.icon(
                 onPressed: _saving ? null : _submitLog,
                 icon: _saving
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
                     : const Icon(Icons.check_circle),
                 label: Text(
                   _saving
                       ? 'Saving...'
-                      : (isConf ? 'Save Conformation Result' : 'Save Qualifying Leg / Result'),
+                      : (_selectedSports.length > 1
+                          ? 'Save ${_selectedSports.length} Qualifying Results'
+                          : (hasConformation ? 'Save Conformation Result' : 'Save Qualifying Leg / Result')),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
