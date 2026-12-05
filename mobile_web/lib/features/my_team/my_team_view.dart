@@ -47,8 +47,12 @@ class MyTeamView extends StatelessWidget {
     }
     final now = DateTime.now();
     int months = (now.year - parsed.year) * 12 + (now.month - parsed.month);
-    if (now.day < parsed.day) months -= 1;
-    if (months < 0) months = 0;
+    if (now.day < parsed.day) {
+      months -= 1;
+    }
+    if (months < 0) {
+      months = 0;
+    }
     final double years = months / 12.0;
 
     String stage;
@@ -65,25 +69,6 @@ class MyTeamView extends StatelessWidget {
     final prefix = estimated ? '~' : '';
     final estTag = estimated ? ' (Est.)' : '';
     return 'DOB: $prefix${parsed.year}-$mm-$dd$estTag \u2022 $stage';
-  }
-    final now = DateTime.now();
-    int months = (now.year - parsed.year) * 12 + (now.month - parsed.month);
-    if (now.day < parsed.day) months -= 1;
-    if (months < 0) months = 0;
-    final double years = months / 12.0;
-
-    String stage;
-    if (months <= 12) {
-      stage = 'Puppy';
-    } else if (years < 8.0) {
-      stage = 'Adult';
-    } else {
-      stage = 'Senior';
-    }
-
-    final mm = parsed.month.toString().padLeft(2, '0');
-    final dd = parsed.day.toString().padLeft(2, '0');
-    return 'DOB: ${parsed.year}-$mm-$dd \u2022 $stage';
   }
 
   ImageProvider? _resolveDogPhoto(String raw) {
