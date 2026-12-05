@@ -456,10 +456,10 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
       // Active card = 1.0 (100%); all inactive cards = 0.75 (3/4 size), smoothly interpolating within 1 slot of center
       final double focusFactor = count == 1 ? 1.0 : (1.0 - e.deltaAbs).clamp(0.0, 1.0);
-      final double scale = 0.75 + (0.25 * Curves.easeOutCubic.transform(focusFactor));
+      final double scale = 0.50 + (0.50 * Curves.easeOutCubic.transform(focusFactor));
       final double opacity = count == 1
           ? 1.0
-          : (0.72 + (0.28 * depth01)).clamp(0.72, 1.0);
+          : (0.60 + (0.40 * depth01)).clamp(0.60, 1.0);
 
       final isFocused = e.slot == activeSlot && e.deltaAbs < 0.45;
 
