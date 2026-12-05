@@ -749,36 +749,32 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
               ),
               const SizedBox(height: 8),
             ],
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _eventCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Host Club / Trial Name *',
-                      hintText: 'e.g., Heartland Kennel Club',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+            if (_knownShowOptions.isEmpty || _selectedShowPreset == '__custom__')
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _eventCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'New Host Club / Trial Name *',
+                    hintText: 'e.g., Heartland Kennel Club',
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
-                    ),
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.event, size: 16),
-                    label: Text(
-                      _formatIsoDate(_eventDate),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
-              ],
+                onPressed: _pickDate,
+                icon: const Icon(Icons.event, size: 16),
+                label: Text(
+                  'Trial Date: ${_formatIsoDate(_eventDate)} (Tap to Change)',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
 
