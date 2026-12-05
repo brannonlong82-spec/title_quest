@@ -26,15 +26,139 @@ class DogCarouselWheel extends StatefulWidget {
 
 class _DogCarouselWheelState extends State<DogCarouselWheel>
     with SingleTickerProviderStateMixin {
+  static final RegExp _titleTokenRegex = RegExp(
+    r'\b(GCHG|GCHS|GCH|CH|OTCH|MACH|PACH|RACH|RM|RAE|RE|RA|RN|UDX|UD|CDX|CD|MXB|MXJB|MX|MXJ|AX|AXJ|OA|OAJ|NA|NAJ|SH|MH|JH|SC|FC|DC|SCD|SCE|SCM|SCA|SEN|SEA|SEM|SES|SHDN|SHDA|SHDM|SHDS|TKN|TKI|TKA|TKP|CGCA|CGCU|CGC|THDD|THD|NAAD|NBAD|CA|FCAT|BCAT)\b',
+  );
+
   final TextEditingController _searchCtrl = TextEditingController();
   late final AnimationController _animCtrl;
 
   String _query = '';
-  bool _searchExpanded = false;
+  String _selectedBreed = 'ALL';
+  String _selectedSport = 'ALL';
+  String _selectedSex = 'ALL';
+  String _selectedEarnedTitle = 'ALL';
+  String _selectedAgeStage = 'ALL'; // ALL, PUPPY (0-12m), ADULT (1-8y), SENIOR (8y+)
+
   double _wheelPos = 0.0;
   double _animStart = 0.0;
   double _animEnd = 0.0;
   int _lastNotifiedSlot = -1;
+
+  bool get _hasActiveFilters =>
+      _query.trim().isNotEmpty ||
+      _selectedBreed != 'ALL' ||
+      _selectedSport != 'ALL' ||
+      _selectedSex != 'ALL' ||
+      _selectedEarnedTitle != 'ALL' ||
+      _selectedAgeStage != 'ALL';
+
+  List<String> _extractEarnedTitles(DogProfile dog) {
+    final found = <String>{};
+    final sources = [dog.registeredName, dog.targetCode, dog.targetName];
+    for (final src in sources) {
+      for (final m in _titleTokenRegex.allMatches(src.toUpperCase())) {
+        final code = m.group(1);
+        if (code != null && code.isNotEmpty) {
+          found.add(code);
+        }
+      }
+    }
+    final sorted = found.toList()..sort();
+    return sorted;
+  }
+
+  List<String> get _availableEarnedTitles {
+    final set = <String>{};
+    for (final d in widget.dogs) {
+      set.addAll(_extractEarnedTitles(d));
+    }
+    final list = set.toList()..sort();
+    return ['ALL', ...list];
+  }
+
+  DateTime? _tryParseDogDob(DogProfile dog) {
+    try {
+      final dynamic dyn = dog;
+      final dynamic raw = dyn.dateOfBirth;
+      if (raw == null) return null;
+      if (raw is DateTime) return raw;
+      final s = raw.toString().trim();
+      if (s.isEmpty) return null;
+      return DateTime.tryParse(s);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _classifyAgeStage(DogProfile dog) {
+    final dob = _tryParseDogDob(dog);
+    if (dob == null) return null;
+    final now = DateTime.now();
+    if (dob.isAfter(now)) return 'PUPPY';
+
+    int months = (now.year - dob.year) * 12 + (now.month - dob.month);
+    if (now.day < dob.day) months -= 1;
+    if (months < 0) months = 0;
+
+    final double years = months / 12.0;
+    if (months <= 12) return 'PUPPY';
+    if (years < 8.0) return 'ADULT';
+    return 'SENIOR';
+  }
+
+  String _formatAgeStageLabel(String code) {
+    switch (code) {
+      case 'PUPPY':
+        return 'Puppy (0-12 mo)';
+      case 'ADULT':
+        return 'Adult (1-8 yrs)';
+      case 'SENIOR':
+        return 'Senior (8+ yrs)';
+      default:
+        return 'All Ages';
+    }
+  }
+
+  List<String> get _availableBreeds {
+    final set = <String>{};
+    for (final d in widget.dogs) {
+      final b = d.breed.trim();
+      if (b.isNotEmpty) set.add(b);
+    }
+    final list = set.toList()..sort();
+    return ['ALL', ...list];
+  }
+
+  List<String> get _availableSports {
+    final set = <String>{};
+    for (final d in widget.dogs) {
+      final s = d.activeSport.trim().toLowerCase();
+      if (s.isNotEmpty) set.add(s);
+    }
+    final list = set.toList()..sort();
+    return ['ALL', ...list];
+  }
+
+  String _formatSportLabel(String raw) {
+    if (raw == 'ALL') return 'All Sports';
+    return raw
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+        .join(' ');
+  }
+
+  String _formatSexLabel(String raw) {
+    switch (raw.toUpperCase()) {
+      case 'F':
+        return 'Female';
+      case 'M':
+        return 'Male';
+      default:
+        return 'All Sexes';
+    }
+  }
 
   List<int> get _filteredOriginalIndices {
     final q = _query.trim().toLowerCase();
@@ -42,14 +166,39 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     final indices = <int>[];
     for (int i = 0; i < widget.dogs.length && indices.length < cap; i++) {
       final d = widget.dogs[i];
-      if (q.isEmpty ||
-          d.callName.toLowerCase().contains(q) ||
-          d.registeredName.toLowerCase().contains(q) ||
-          d.breed.toLowerCase().contains(q) ||
-          d.targetCode.toLowerCase().contains(q) ||
-          d.activeSport.toLowerCase().contains(q)) {
-        indices.add(i);
+      if (_selectedBreed != 'ALL' && d.breed.trim().toLowerCase() != _selectedBreed.toLowerCase()) {
+        continue;
       }
+      if (_selectedSport != 'ALL' && d.activeSport.trim().toLowerCase() != _selectedSport.toLowerCase()) {
+        continue;
+      }
+      if (_selectedSex != 'ALL' && d.sex.trim().toUpperCase() != _selectedSex.toUpperCase()) {
+        continue;
+      }
+      if (_selectedEarnedTitle != 'ALL') {
+        final dogTitles = _extractEarnedTitles(d);
+        if (!dogTitles.contains(_selectedEarnedTitle.toUpperCase())) {
+          continue;
+        }
+      }
+      if (_selectedAgeStage != 'ALL') {
+        final stage = _classifyAgeStage(d);
+        if (stage != _selectedAgeStage) {
+          continue;
+        }
+      }
+      if (q.isNotEmpty) {
+        final titlesText = _extractEarnedTitles(d).join(' ').toLowerCase();
+        final matchesText = d.callName.toLowerCase().contains(q) ||
+            d.registeredName.toLowerCase().contains(q) ||
+            d.breed.toLowerCase().contains(q) ||
+            d.targetCode.toLowerCase().contains(q) ||
+            d.targetName.toLowerCase().contains(q) ||
+            d.activeSport.toLowerCase().contains(q) ||
+            titlesText.contains(q);
+        if (!matchesText) continue;
+      }
+      indices.add(i);
     }
     return indices;
   }
@@ -115,6 +264,313 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     _animateToPosition(_wheelPos + diff);
   }
 
+  void _resetAllFilters() {
+    _searchCtrl.clear();
+    _query = '';
+    _selectedBreed = 'ALL';
+    _selectedSport = 'ALL';
+    _selectedSex = 'ALL';
+    _selectedEarnedTitle = 'ALL';
+    _selectedAgeStage = 'ALL';
+  }
+
+  void _openSelectorAndFilterSheet(BuildContext context, List<int> filtered, int activeSlot) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final localFiltered = _filteredOriginalIndices;
+            final breeds = _availableBreeds;
+            final sports = _availableSports;
+            final earnedTitles = _availableEarnedTitles;
+
+            void refreshBoth(VoidCallback fn) {
+              _animCtrl.stop();
+              fn();
+              setState(() {
+                _wheelPos = 0.0;
+                _lastNotifiedSlot = 0;
+              });
+              setSheetState(() {});
+              final next = _filteredOriginalIndices;
+              if (next.isNotEmpty) {
+                widget.onSelectedIndexChanged?.call(next.first);
+              }
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  MediaQuery.of(ctx).viewInsets.bottom + 18,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Select Dog, Search & Filter',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        ),
+                        if (_hasActiveFilters)
+                          TextButton(
+                            onPressed: () {
+                              refreshBoth(_resetAllFilters);
+                            },
+                            child: const Text('Reset All'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Search bar inside the menu
+                    TextField(
+                      controller: _searchCtrl,
+                      onChanged: (val) {
+                        refreshBoth(() => _query = val);
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Search name, breed, sport, title, or age...',
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        suffixIcon: _query.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  refreshBoth(() => _query = '');
+                                },
+                              )
+                            : null,
+                        isDense: true,
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Filter section: Breed, Sport Goal, Sex, Earned Title, Age Range
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Filters',
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF475569)),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: breeds.contains(_selectedBreed) ? _selectedBreed : 'ALL',
+                                  decoration: const InputDecoration(
+                                    labelText: 'Breed',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: breeds
+                                      .map((b) => DropdownMenuItem(
+                                            value: b,
+                                            child: Text(
+                                              b == 'ALL' ? 'All Breeds' : b,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) refreshBoth(() => _selectedBreed = v);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: sports.contains(_selectedSport) ? _selectedSport : 'ALL',
+                                  decoration: const InputDecoration(
+                                    labelText: 'Sport Goal',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: sports
+                                      .map((s) => DropdownMenuItem(
+                                            value: s,
+                                            child: Text(
+                                              _formatSportLabel(s),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) refreshBoth(() => _selectedSport = v);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 104,
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: _selectedSex,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Sex',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(value: 'ALL', child: Text('All', style: TextStyle(fontSize: 12))),
+                                    DropdownMenuItem(value: 'F', child: Text('Female', style: TextStyle(fontSize: 12))),
+                                    DropdownMenuItem(value: 'M', child: Text('Male', style: TextStyle(fontSize: 12))),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null) refreshBoth(() => _selectedSex = v);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: earnedTitles.contains(_selectedEarnedTitle) ? _selectedEarnedTitle : 'ALL',
+                                  decoration: const InputDecoration(
+                                    labelText: 'Earned Title',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: earnedTitles
+                                      .map((t) => DropdownMenuItem(
+                                            value: t,
+                                            child: Text(
+                                              t == 'ALL' ? 'All Earned Titles' : t,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) refreshBoth(() => _selectedEarnedTitle = v);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  initialValue: _selectedAgeStage,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Dog Age Stage',
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(value: 'ALL', child: Text('All Ages', style: TextStyle(fontSize: 12))),
+                                    DropdownMenuItem(value: 'PUPPY', child: Text('Puppy (0-12 mo)', style: TextStyle(fontSize: 12))),
+                                    DropdownMenuItem(value: 'ADULT', child: Text('Adult (1-8 yrs)', style: TextStyle(fontSize: 12))),
+                                    DropdownMenuItem(value: 'SENIOR', child: Text('Senior (8+ yrs)', style: TextStyle(fontSize: 12))),
+                                  ],
+                                  onChanged: (v) {
+                                    if (v != null) refreshBoth(() => _selectedAgeStage = v);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Matching dogs list
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 240),
+                      child: localFiltered.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 20),
+                              child: Text(
+                                'No dogs match the current search or filters.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.blueGrey, fontSize: 12.5),
+                              ),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: localFiltered.length,
+                              itemBuilder: (_, s) {
+                                final dog = widget.dogs[localFiltered[s]];
+                                final isCurrent = s == activeSlot;
+                                final titles = _extractEarnedTitles(dog);
+                                final ageStage = _classifyAgeStage(dog);
+                                final parts = <String>[
+                                  dog.breed,
+                                  _formatSportLabel(dog.activeSport),
+                                  _formatSexLabel(dog.sex),
+                                  if (ageStage != null) _formatAgeStageLabel(ageStage),
+                                  if (titles.isNotEmpty) 'Titles: ${titles.join(", ")}',
+                                ];
+                                return ListTile(
+                                  dense: true,
+                                  selected: isCurrent,
+                                  leading: Icon(
+                                    isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                                    size: 18,
+                                    color: const Color(0xFF1E3A8A),
+                                  ),
+                                  title: Text(
+                                    '${dog.callName} (${dog.targetCode})',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                  subtitle: Text(
+                                    parts.join(' \u2022 '),
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetCtx).pop();
+                                    _spinShortestToSlot(s);
+                                    widget.onSelectedIndexChanged?.call(localFiltered[s]);
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     _animCtrl.dispose();
@@ -164,6 +620,10 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     final count = filtered.length;
     final activeSlot = _wrappedSlot(_wheelPos, count);
 
+    final selectorLabel = count == 0
+        ? 'No matching dogs'
+        : '${widget.dogs[filtered[activeSlot]].callName} (${widget.dogs[filtered[activeSlot]].targetCode}) \u2022 ${activeSlot + 1}/$count';
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;
@@ -182,154 +642,56 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PopupMenuButton<String>(
-                    tooltip: 'Select wheel dog or search',
-                    onSelected: (value) {
-                      if (value == '__search__') {
-                        setState(() => _searchExpanded = true);
-                        return;
-                      }
-                      if (value == '__clear_search__') {
-                        _searchCtrl.clear();
-                        _animCtrl.stop();
-                        setState(() {
-                          _query = '';
-                          _searchExpanded = false;
-                          _wheelPos = 0.0;
-                          _lastNotifiedSlot = 0;
-                        });
-                        return;
-                      }
-                      final slotIdx = int.tryParse(value);
-                      if (slotIdx != null && slotIdx >= 0 && slotIdx < count) {
-                        _spinShortestToSlot(slotIdx);
-                        widget.onSelectedIndexChanged?.call(filtered[slotIdx]);
-                      }
-                    },
-                    itemBuilder: (ctx) {
-                      final items = <PopupMenuEntry<String>>[
-                        const PopupMenuItem<String>(
-                          value: '__search__',
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isCompact ? maxW - 32 : 300,
+                  ),
+                  child: IntrinsicWidth(
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: _hasActiveFilters ? const Color(0xFF1E3A8A) : const Color(0xFFCBD5E1),
+                          width: _hasActiveFilters ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _openSelectorAndFilterSheet(context, filtered, activeSlot),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.search, size: 18, color: Color(0xFF1E3A8A)),
-                              SizedBox(width: 8),
-                              Text('Search dogs...', style: TextStyle(fontWeight: FontWeight.w700)),
+                              Icon(
+                                _hasActiveFilters ? Icons.filter_list : Icons.pets,
+                                size: 16,
+                                color: const Color(0xFF1E3A8A),
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  selectorLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.arrow_drop_down, size: 18),
                             ],
                           ),
                         ),
-                      ];
-                      if (_query.isNotEmpty) {
-                        items.add(
-                          const PopupMenuItem<String>(
-                            value: '__clear_search__',
-                            child: Row(
-                              children: [
-                                Icon(Icons.filter_alt_off, size: 18, color: Color(0xFFD97706)),
-                                SizedBox(width: 8),
-                                Text('Clear search'),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-                      items.add(const PopupMenuDivider());
-                      for (int s = 0; s < count; s++) {
-                        final dog = widget.dogs[filtered[s]];
-                        final isSel = s == activeSlot;
-                        items.add(
-                          PopupMenuItem<String>(
-                            value: '$s',
-                            child: Row(
-                              children: [
-                                Icon(
-                                  isSel ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                                  size: 16,
-                                  color: isSel ? const Color(0xFF1E3A8A) : const Color(0xFF64748B),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    '${dog.callName} (${dog.targetCode})',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-                      return items;
-                    },
-                    child: InputDecorator(
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                        filled: true,
-                        fillColor: Theme.of(context).colorScheme.surface,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        suffixIcon: const Icon(Icons.arrow_drop_down),
-                      ),
-                      child: Text(
-                        count == 0
-                            ? 'No matching dogs in wheel'
-                            : '${widget.dogs[filtered[activeSlot]].callName} (${widget.dogs[filtered[activeSlot]].targetCode}) \u2022 ${activeSlot + 1}/$count',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
-                  if (_searchExpanded || _query.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 36,
-                      child: TextField(
-                        controller: _searchCtrl,
-                        autofocus: _searchExpanded,
-                        style: const TextStyle(fontSize: 12.5),
-                        onChanged: (val) {
-                          _animCtrl.stop();
-                          setState(() {
-                            _query = val;
-                            _wheelPos = 0.0;
-                            _lastNotifiedSlot = 0;
-                          });
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Filter wheel dogs...',
-                          hintStyle: const TextStyle(fontSize: 12),
-                          prefixIcon: const Icon(Icons.search, size: 17),
-                          suffixIcon: IconButton(
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(Icons.close, size: 16),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              _animCtrl.stop();
-                              setState(() {
-                                _query = '';
-                                _searchExpanded = false;
-                                _wheelPos = 0.0;
-                              });
-                            },
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                          filled: true,
-                          fillColor: Theme.of(context).colorScheme.surface,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
+
             if (filtered.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
@@ -337,16 +699,15 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                   children: [
                     const Icon(Icons.pets, size: 32, color: Colors.blueGrey),
                     const SizedBox(height: 6),
-                    Text('No dogs match "$_query"', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    const Text('No dogs match current filters', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                     TextButton(
                       onPressed: () {
-                        _searchCtrl.clear();
                         setState(() {
-                          _query = '';
+                          _resetAllFilters();
                           _wheelPos = 0.0;
                         });
                       },
-                      child: const Text('Reset Filter'),
+                      child: const Text('Reset Filters'),
                     ),
                   ],
                 ),

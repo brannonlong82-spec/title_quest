@@ -41,6 +41,7 @@ class DogProfile {
   final String microchipNumber;
   final String ofaUrl;
   final String breed;
+  final String dateOfBirth;
   final String sex;
   final String jumpHeight;
   final String activeSport;
@@ -64,6 +65,7 @@ class DogProfile {
     this.microchipNumber = '',
     this.ofaUrl = '',
     required this.breed,
+    this.dateOfBirth = '',
     required this.sex,
     this.jumpHeight = '20"',
     required this.activeSport,
@@ -124,6 +126,7 @@ class DogProfile {
       microchipNumber: (j['microchip_number'] ?? '').toString(),
       ofaUrl: (j['ofa_url'] ?? '').toString(),
       breed: (j['breed'] ?? 'All-American Dog').toString(),
+      dateOfBirth: (j['date_of_birth'] ?? j['dateOfBirth'] ?? '').toString(),
       sex: (j['sex'] ?? 'F').toString(),
       jumpHeight: (j['jump_height'] ?? '').toString().isNotEmpty ? j['jump_height'].toString() : '20"',
       activeSport: activeSp,
@@ -149,6 +152,7 @@ class DogProfile {
         'microchip_number': microchipNumber,
         'ofa_url': ofaUrl,
         'breed': breed,
+        'date_of_birth': dateOfBirth,
         'sex': sex,
         'jump_height': jumpHeight,
         'active_sport': activeSport,

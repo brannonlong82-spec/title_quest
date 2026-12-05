@@ -35,6 +35,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
   late final TextEditingController _callNameCtrl;
   late final TextEditingController _regNameCtrl;
   late final TextEditingController _breedCtrl;
+  late final TextEditingController _dobCtrl;
   late final TextEditingController _akcNumCtrl;
   late final TextEditingController _microchipCtrl;
   late final TextEditingController _ofaCtrl;
@@ -47,6 +48,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
   late final TextEditingController _websiteCtrl;
   late final TextEditingController _reqCountCtrl;
 
+  bool _dobEstimated = false;
   String _sex = 'F';
   String _sport = 'conformation';
   String _selectedTitleCode = 'CH';
@@ -144,6 +146,9 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _callNameCtrl = TextEditingController(text: (d?['call_name'] ?? '').toString());
     _regNameCtrl = TextEditingController(text: (d?['registered_name'] ?? '').toString());
     _breedCtrl = TextEditingController(text: (d?['breed'] ?? '').toString());
+    final rawDob = (d?['date_of_birth'] ?? d?['dateOfBirth'] ?? '').toString();
+    _dobCtrl = TextEditingController(text: rawDob.length >= 10 ? rawDob.substring(0, 10) : rawDob);
+    _dobEstimated = d?['dob_estimated'] == true || d?['dobEstimated'] == true;
     _akcNumCtrl = TextEditingController(text: (d?['akc_number'] ?? '').toString());
     _microchipCtrl = TextEditingController(text: (d?['microchip_number'] ?? '').toString());
     _ofaCtrl = TextEditingController(text: (d?['ofa_url'] ?? '').toString());
@@ -197,6 +202,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _callNameCtrl.dispose();
     _regNameCtrl.dispose();
     _breedCtrl.dispose();
+    _dobCtrl.dispose();
     _akcNumCtrl.dispose();
     _microchipCtrl.dispose();
     _ofaCtrl.dispose();
@@ -209,6 +215,40 @@ class _DogFormSheetState extends State<DogFormSheet> {
     _websiteCtrl.dispose();
     _reqCountCtrl.dispose();
     super.dispose();
+  }
+
+  String? _lifeStageFromDobText(String raw) {
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return null;
+    final now = DateTime.now();
+    int months = (now.year - parsed.year) * 12 + (now.month - parsed.month);
+    if (now.day < parsed.day) months -= 1;
+    if (months < 0) months = 0;
+    final years = months / 12.0;
+    if (months <= 12) return 'Puppy (0-12 mo)';
+    if (years < 8.0) return 'Adult (1-8 yrs)';
+    return 'Senior (8+ yrs)';
+  }
+
+  Future<void> _pickDob() async {
+    final now = DateTime.now();
+    final parsed = DateTime.tryParse(_dobCtrl.text.trim());
+    final initial = (parsed != null && !parsed.isAfter(now))
+        ? parsed
+        : DateTime(now.year - 2, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000, 1, 1),
+      lastDate: now,
+    );
+    if (picked != null && mounted) {
+      final mm = picked.month.toString().padLeft(2, '0');
+      final dd = picked.day.toString().padLeft(2, '0');
+      setState(() {
+        _dobCtrl.text = '${picked.year}-$mm-$dd';
+      });
+    }
   }
 
   Future<(Uint8List, String)> _optimizeAvatarBytes(Uint8List rawBytes, String fileName) async {
@@ -260,7 +300,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
           _previewBytes = optimizedBytes;
           _photoDataOrUrl = dataUri;
           _photoUrlCtrl.clear();
-          _photoStatusMsg = 'Photo loaded (${(optimizedBytes.lengthInBytes / 1024).ceil()} KB) — click Save Changes below!';
+          _photoStatusMsg = 'Photo loaded (${(optimizedBytes.lengthInBytes / 1024).ceil()} KB) - click Save Changes below!';
         });
       }
     } catch (e) {
@@ -376,6 +416,8 @@ class _DogFormSheetState extends State<DogFormSheet> {
         'call_name': _callNameCtrl.text.trim(),
         'registered_name': _regNameCtrl.text.trim(),
         'breed': _breedCtrl.text.trim(),
+        'date_of_birth': _dobCtrl.text.trim(),
+        'dob_estimated': _dobEstimated,
         'sex': _sex,
         'akc_number': _akcNumCtrl.text.trim(),
         'microchip_number': _microchipCtrl.text.trim(),
@@ -436,6 +478,10 @@ class _DogFormSheetState extends State<DogFormSheet> {
     final isEdit = widget.existingDog != null;
     final sportOptions = _currentSportOptions;
     final activeOpt = _activeTitleOption;
+    final stageLabel = _lifeStageFromDobText(_dobCtrl.text);
+    final helper = stageLabel != null
+        ? 'Life Stage: $stageLabel${_dobEstimated ? " \u2022 Estimated DOB" : ""}'
+        : (_dobEstimated ? 'Approximate birth date (rescue / Canine Partners)' : 'Required - tap to select birth date');
 
     return Padding(
       padding: EdgeInsets.only(
@@ -463,11 +509,9 @@ class _DogFormSheetState extends State<DogFormSheet> {
               ),
               const SizedBox(height: 8),
 
-              // 1. Dog Profile Photo Section
               _buildPhotoAvatarPreview(),
               const SizedBox(height: 14),
 
-              // 2. Core Identity Fields
               TextFormField(
                 controller: _callNameCtrl,
                 onChanged: (_) => setState(() {}),
@@ -492,6 +536,7 @@ class _DogFormSheetState extends State<DogFormSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      key: ValueKey('sex_$_sex'),
                       initialValue: _sex,
                       decoration: const InputDecoration(labelText: 'Sex', border: OutlineInputBorder(), isDense: true),
                       items: const [
@@ -501,6 +546,70 @@ class _DogFormSheetState extends State<DogFormSheet> {
                       onChanged: (v) {
                         if (v != null) setState(() => _sex = v);
                       },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _dobCtrl,
+                      readOnly: true,
+                      onTap: _pickDob,
+                      decoration: InputDecoration(
+                        labelText: _dobEstimated ? 'Approx. Date of Birth *' : 'Date of Birth * (YYYY-MM-DD)',
+                        helperText: helper,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        suffixIcon: IconButton(
+                          tooltip: 'Pick Date of Birth',
+                          icon: const Icon(Icons.calendar_today, size: 18),
+                          onPressed: _pickDob,
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty || DateTime.tryParse(v.trim()) == null)
+                          ? 'Date of birth is required'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => _dobEstimated = !_dobEstimated),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _dobEstimated ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: _dobEstimated ? const Color(0xFF1E3A8A) : const Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: Checkbox(
+                                value: _dobEstimated,
+                                visualDensity: VisualDensity.compact,
+                                onChanged: (val) => setState(() => _dobEstimated = val ?? false),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Estimated',
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -547,7 +656,6 @@ class _DogFormSheetState extends State<DogFormSheet> {
                 ],
               ),
 
-              // 3. Link Dog Social Media Accounts Section
               const SizedBox(height: 8),
               Container(
                 decoration: BoxDecoration(
@@ -640,7 +748,6 @@ class _DogFormSheetState extends State<DogFormSheet> {
                 ),
               ),
 
-              // 4. Primary Sport + Synced Title Code & Title Name Dropdowns
               const SizedBox(height: 14),
               const Text('Primary Sport & Active Title Goal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
               const SizedBox(height: 8),

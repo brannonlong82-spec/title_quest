@@ -5,6 +5,7 @@ import (
 "encoding/json"
 "fmt"
 "strings"
+"time"
 )
 
 type DogRecord struct {
@@ -14,6 +15,8 @@ RegisteredName  string   `json:"registered_name"`
 AKCNumber       string   `json:"akc_number"`
 MicrochipNumber string   `json:"microchip_number"`
 Breed           string   `json:"breed"`
+DateOfBirth     string   `json:"date_of_birth"`
+DOBEstimated    bool     `json:"dob_estimated"`
 Sex             string   `json:"sex"`
 JumpHeight      int      `json:"jump_height_inches"`
 SireName        string   `json:"sire_name"`
@@ -37,6 +40,8 @@ RegisteredName  string `json:"registered_name"`
 AKCNumber       string `json:"akc_number"`
 MicrochipNumber string `json:"microchip_number"`
 Breed           string `json:"breed"`
+DateOfBirth     string `json:"date_of_birth"`
+DOBEstimated    bool   `json:"dob_estimated"`
 Sex             string `json:"sex"`
 JumpHeight      int    `json:"jump_height_inches"`
 SireName        string `json:"sire_name"`
@@ -84,13 +89,15 @@ Notes        string  `json:"notes"`
 func (r *Repository) EnsureDogColumns(ctx context.Context) error {
 _, err := r.pool.Exec(ctx, `
 ALTER TABLE dogs
+ADD COLUMN IF NOT EXISTS date_of_birth DATE,
+ADD COLUMN IF NOT EXISTS dob_estimated BOOLEAN NOT NULL DEFAULT FALSE,
 ADD COLUMN IF NOT EXISTS active_sport TEXT NOT NULL DEFAULT 'conformation',
 ADD COLUMN IF NOT EXISTS target_code TEXT NOT NULL DEFAULT 'CH',
 ADD COLUMN IF NOT EXISTS target_name TEXT NOT NULL DEFAULT 'Champion',
 ADD COLUMN IF NOT EXISTS required_count INT NOT NULL DEFAULT 15,
-			ADD COLUMN IF NOT EXISTS source_system TEXT NOT NULL DEFAULT 'manual',
-			ADD COLUMN IF NOT EXISTS source_reference TEXT NOT NULL DEFAULT '',
-			ADD COLUMN IF NOT EXISTS imported_at TIMESTAMPTZ
+ADD COLUMN IF NOT EXISTS source_system TEXT NOT NULL DEFAULT 'manual',
+ADD COLUMN IF NOT EXISTS source_reference TEXT NOT NULL DEFAULT '',
+ADD COLUMN IF NOT EXISTS imported_at TIMESTAMPTZ
 `)
 return err
 }
@@ -104,6 +111,15 @@ in.RegisteredName = in.CallName
 in.Breed = strings.TrimSpace(in.Breed)
 if in.Breed == "" {
 in.Breed = "All-American Dog"
+}
+in.DateOfBirth = strings.TrimSpace(in.DateOfBirth)
+if len(in.DateOfBirth) >= 10 {
+in.DateOfBirth = in.DateOfBirth[:10]
+}
+if in.DateOfBirth != "" {
+if _, err := time.Parse("2006-01-02", in.DateOfBirth); err != nil {
+in.DateOfBirth = ""
+}
 }
 in.Sex = strings.ToUpper(strings.TrimSpace(in.Sex))
 if in.Sex != "M" && in.Sex != "F" {
@@ -157,6 +173,8 @@ d.registered_name,
 COALESCE(d.akc_number, ''),
 COALESCE(d.microchip_number, ''),
 d.breed,
+COALESCE(LEFT(d.date_of_birth::text, 10), ''),
+COALESCE(d.dob_estimated, FALSE),
 COALESCE(d.sex, 'F'),
 COALESCE(d.jump_height_inches, 0),
 COALESCE(d.sire_name, ''),
@@ -183,7 +201,7 @@ for rows.Next() {
 var d DogRecord
 if err := rows.Scan(
 &d.ID, &d.CallName, &d.RegisteredName, &d.AKCNumber, &d.MicrochipNumber,
-&d.Breed, &d.Sex, &d.JumpHeight, &d.SireName, &d.DamName, &d.BreederName,
+&d.Breed, &d.DateOfBirth, &d.DOBEstimated, &d.Sex, &d.JumpHeight, &d.SireName, &d.DamName, &d.BreederName,
 &d.OFAUrl, &d.SocialHandle, &d.ActiveSport, &d.TargetCode, &d.TargetName, &d.RequiredCount,
 ); err != nil {
 return nil, err
@@ -214,12 +232,14 @@ INSERT INTO dogs (
 call_name, registered_name, formatted_titled_name,
 akc_number, microchip_number, breed, sex, jump_height_inches,
 sire_name, dam_name, breeder_name, ofa_url, socials,
-active_sport, target_code, target_name, required_count
+active_sport, target_code, target_name, required_count,
+date_of_birth, dob_estimated
 ) VALUES (
 $1, $2, $2,
 $3, $4, $5, $6, NULLIF($7, 0),
 $8, $9, $10, $11, $12::jsonb,
-$13, $14, $15, $16
+$13, $14, $15, $16,
+NULLIF($17, '')::date, $18
 )
 RETURNING id::text
 `,
@@ -227,6 +247,7 @@ in.CallName, in.RegisteredName,
 in.AKCNumber, in.MicrochipNumber, in.Breed, in.Sex, in.JumpHeight,
 in.SireName, in.DamName, in.BreederName, in.OFAUrl, string(socialsJSON),
 in.ActiveSport, in.TargetCode, in.TargetName, in.RequiredCount,
+in.DateOfBirth, in.DOBEstimated,
 ).Scan(&dogID)
 if err != nil {
 return nil, err
@@ -251,6 +272,8 @@ RegisteredName:  in.RegisteredName,
 AKCNumber:       in.AKCNumber,
 MicrochipNumber: in.MicrochipNumber,
 Breed:           in.Breed,
+DateOfBirth:     in.DateOfBirth,
+DOBEstimated:    in.DOBEstimated,
 Sex:             in.Sex,
 JumpHeight:      in.JumpHeight,
 SireName:        in.SireName,
@@ -294,17 +317,20 @@ active_sport = $13,
 target_code = $14,
 target_name = $15,
 required_count = $16,
+date_of_birth = NULLIF($17, '')::date,
+dob_estimated = $18,
 updated_at = NOW()
-WHERE id = $17::uuid
+WHERE id = $19::uuid
   AND EXISTS (
 SELECT 1 FROM dog_access
-WHERE dog_id = $17::uuid AND user_id = $18::uuid AND role IN ('owner', 'co_owner')
+WHERE dog_id = $19::uuid AND user_id = $20::uuid AND role IN ('owner', 'co_owner')
   )
 `,
 in.CallName, in.RegisteredName,
 in.AKCNumber, in.MicrochipNumber, in.Breed, in.Sex, in.JumpHeight,
 in.SireName, in.DamName, in.BreederName, in.OFAUrl, string(socialsJSON),
 in.ActiveSport, in.TargetCode, in.TargetName, in.RequiredCount,
+in.DateOfBirth, in.DOBEstimated,
 dogID, userID,
 )
 if err != nil {
@@ -321,6 +347,8 @@ RegisteredName:  in.RegisteredName,
 AKCNumber:       in.AKCNumber,
 MicrochipNumber: in.MicrochipNumber,
 Breed:           in.Breed,
+DateOfBirth:     in.DateOfBirth,
+DOBEstimated:    in.DOBEstimated,
 Sex:             in.Sex,
 JumpHeight:      in.JumpHeight,
 SireName:        in.SireName,

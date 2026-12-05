@@ -36,6 +36,8 @@ CallName            string    `json:"call_name"`
 RegisteredName      string    `json:"registered_name"`
 FormattedTitledName string    `json:"formatted_titled_name"`
 Breed               string    `json:"breed"`
+DateOfBirth         string    `json:"date_of_birth"`
+DOBEstimated        bool      `json:"dob_estimated"`
 Sex                 string    `json:"sex"`
 AKCNumber           string    `json:"akc_number"`
 }
