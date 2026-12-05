@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import 'health_record_pdf_exporter.dart';
 import '../import/file_bytes_reader.dart';
 
 class HealthRecordsTab extends StatefulWidget {
@@ -362,7 +363,52 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
             },
           ),
           const SizedBox(height: 10),
-          OutlinedButton.icon(
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: _loading
+                      ? null
+                      : () {
+                          final selectedDog = widget.dogs.firstWhere(
+                            (d) => _dogIdOf(d) == _selectedDogId,
+                            orElse: () => widget.dogs.first,
+                          );
+                          exportAndShareHealthRecordPdf(
+                            context: context,
+                            dog: selectedDog,
+                            records: _records,
+                            shareDirectly: false,
+                          );
+                        },
+                  icon: const Icon(Icons.picture_as_pdf, size: 18),
+                  label: const Text('Print / Save PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _loading
+                      ? null
+                      : () {
+                          final selectedDog = widget.dogs.firstWhere(
+                            (d) => _dogIdOf(d) == _selectedDogId,
+                            orElse: () => widget.dogs.first,
+                          );
+                          exportAndShareHealthRecordPdf(
+                            context: context,
+                            dog: selectedDog,
+                            records: _records,
+                            shareDirectly: true,
+                          );
+                        },
+                  icon: const Icon(Icons.share, size: 18),
+                  label: const Text('Share PDF', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),          OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
               side: const BorderSide(color: Color(0xFF1E3A8A), width: 1.5),
