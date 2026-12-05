@@ -75,12 +75,13 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   dynamic get _selectedDog {
-    if (widget.dogs.isEmpty)
-              const K9EmptyState(
+    if (widget.dogs.isEmpty) {
+      const K9EmptyState(
                 type: K9EmptyIllustrationType.health,
                 title: 'Add a Dog to Start Your Health Vault',
                 subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
               );
+    }
   }
 
   @override

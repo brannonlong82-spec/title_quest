@@ -686,11 +686,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: FloatingActionButton(
         onPressed: _openCenterActionMenu,
         tooltip: 'Ringside Quick Actions & OCR Scanner',
         child: const Icon(Icons.add, size: 30),
       ),
+            ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
