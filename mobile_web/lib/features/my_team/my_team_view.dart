@@ -969,26 +969,30 @@ class MyTeamView extends StatelessWidget {
 
                     const Divider(height: 8, thickness: 1, color: Color(0xFFE2E8F0)),
 
-                    // === BOTTOM FOOTER: Profile Link (Left) | Tap to Expand Hint | Edit Link (Right) ===
-                    SizedBox(
-                      height: 24,
+                    // === BOTTOM FOOTER: Profile Link (Left) | Log Button (Center) | Edit Link (Right) ===
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           InkWell(
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => onSelectDogForRoadmap(origIdx),
                             child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              padding: EdgeInsets.symmetric(horizontal: 3, vertical: 4),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.account_box_outlined, size: 13, color: Color(0xFF1E3A8A)),
-                                  SizedBox(width: 3),
+                                  Icon(Icons.account_box_outlined, size: 12, color: Color(0xFF1E3A8A)),
+                                  SizedBox(width: 2),
                                   Text(
                                     'Profile',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.clip,
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w900,
                                       color: Color(0xFF1E3A8A),
                                       decoration: TextDecoration.underline,
@@ -999,26 +1003,28 @@ class MyTeamView extends StatelessWidget {
                             ),
                           ),
                           K9TactileButton(
-  label: 'Log',
-  icon: Icons.add,
-  variant: K9TactileVariant.gold,
-  compact: true,
-  onPressed: () => onQuickLogDog(origIdx),
-),
+                            label: 'Log',
+                            variant: K9TactileVariant.gold,
+                            compact: true,
+                            onPressed: () => onQuickLogDog(origIdx),
+                          ),
                           InkWell(
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => onEditDog(d),
                             child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              padding: EdgeInsets.symmetric(horizontal: 3, vertical: 4),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.edit_outlined, size: 13, color: Color(0xFF0F172A)),
-                                  SizedBox(width: 3),
+                                  Icon(Icons.edit_outlined, size: 12, color: Color(0xFF0F172A)),
+                                  SizedBox(width: 2),
                                   Text(
                                     'Edit',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.clip,
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w900,
                                       color: Color(0xFF0F172A),
                                       decoration: TextDecoration.underline,
@@ -1040,7 +1046,6 @@ class MyTeamView extends StatelessWidget {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final maxLabel = maxDogs >= 9999 ? '\u221E' : '$maxDogs';
