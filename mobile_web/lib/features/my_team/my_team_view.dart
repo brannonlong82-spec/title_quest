@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/k9_empty_state.dart';
+import '../../core/widgets/k9_tactile_button.dart';
 import '../../models/dog_profile.dart';
 import 'dog_carousel_wheel.dart';
 
@@ -997,24 +998,11 @@ class MyTeamView extends StatelessWidget {
                               ),
                             ),
                           ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => onQuickLogDog(origIdx),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDBEAFE),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Text(
-                                '+ Log',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFF1E3A8A),
-                                ),
-                              ),
-                            ),
+                          K9TactileButton(
+                            label: '+ Log',
+                            variant: K9TactileVariant.gold,
+                            compact: true,
+                            onPressed: () => onQuickLogDog(origIdx),
                           ),
                           InkWell(
                             borderRadius: BorderRadius.circular(6),

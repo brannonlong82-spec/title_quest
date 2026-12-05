@@ -10,6 +10,7 @@ import 'path_title_models.dart';
 import 'show_event_album_dialog.dart';
 import 'title_brag_modal.dart';
 
+import '../../core/widgets/k9_tactile_button.dart';
 export 'goal_paths_bar.dart' show showAddGoalPathDialog;
 export 'path_title_models.dart' show ShowHistoryItem;
 

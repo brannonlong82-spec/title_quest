@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import 'path_title_models.dart';
 
+import '../../core/widgets/k9_tactile_button.dart';
 class GoalPathTrackCard extends StatelessWidget {
   final dynamic dog;
   final List<ShowHistoryItem> history;
@@ -82,11 +83,13 @@ class GoalPathTrackCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                FilledButton.icon(
-                  onPressed: onOpenBragCard,
-                  icon: const Icon(Icons.auto_awesome, size: 16),
-                  label: const Text('Brag Card'),
-                ),
+                K9TactileButton(
+  label: 'Brag Card',
+  icon: Icons.auto_awesome,
+  variant: K9TactileVariant.gold,
+  compact: true,
+  onPressed: onOpenBragCard,
+),
               ],
             ),
             const SizedBox(height: 18),
