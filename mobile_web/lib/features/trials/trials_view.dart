@@ -9,6 +9,8 @@ import 'trials_search_toolbar.dart';
 class TrialsView extends StatefulWidget {
   final TitleQuestApi api;
   final List<dynamic> dogs;
+  final int? focusDogIdx;
+  final int focusTrigger;
   final void Function({
     required int dogIndex,
     required String eventName,
@@ -20,6 +22,8 @@ class TrialsView extends StatefulWidget {
     super.key,
     required this.api,
     required this.dogs,
+    this.focusDogIdx,
+    this.focusTrigger = 0,
     required this.onQuickLogFromSchedule,
   });
 
@@ -47,10 +51,48 @@ class _TrialsViewState extends State<TrialsView> {
   List<JsonObj> _runs = [];
   List<String> _conflicts = [];
 
+  String _rosterSignature(List<dynamic> list) =>
+      list.map((d) => '${d.id}:${d.callName}:${d.activeSport}:${d.targetCode}').join('|');
+
   @override
   void initState() {
     super.initState();
+    if (widget.focusDogIdx != null &&
+        widget.focusDogIdx! >= 0 &&
+        widget.focusDogIdx! < widget.dogs.length) {
+      _selectedFilterDogIdx = widget.focusDogIdx!;
+    }
     _loadTrialsData();
+  }
+
+  @override
+  void didUpdateWidget(covariant TrialsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    bool shouldReload = false;
+
+    if (widget.focusTrigger != oldWidget.focusTrigger) {
+      _mode = 0;
+      _eventScope = 'needed';
+      if (widget.focusDogIdx != null &&
+          widget.focusDogIdx! >= 0 &&
+          widget.focusDogIdx! < widget.dogs.length) {
+        _selectedFilterDogIdx = widget.focusDogIdx!;
+      } else {
+        _selectedFilterDogIdx = -1;
+      }
+      shouldReload = true;
+    }
+
+    if (_rosterSignature(widget.dogs) != _rosterSignature(oldWidget.dogs)) {
+      if (_selectedFilterDogIdx >= widget.dogs.length) {
+        _selectedFilterDogIdx = -1;
+      }
+      shouldReload = true;
+    }
+
+    if (shouldReload) {
+      _loadTrialsData();
+    }
   }
 
   @override
@@ -109,6 +151,26 @@ class _TrialsViewState extends State<TrialsView> {
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+  }
+
+  List<String> _computeRealNeededDogs(JsonObj ev) {
+    final targetDogs = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
+        ? [widget.dogs[_selectedFilterDogIdx]]
+        : widget.dogs;
+    if (targetDogs.isEmpty) return const [];
+
+    final sports = ((ev['sports_offered'] as List<dynamic>?) ?? [])
+        .map((s) => s.toString().toLowerCase().trim())
+        .toSet();
+
+    final matched = <String>[];
+    for (final d in targetDogs) {
+      final dogSport = d.activeSport.toString().toLowerCase().trim();
+      if (sports.isEmpty || sports.contains(dogSport)) {
+        matched.add('${d.callName} (${d.targetCode})');
+      }
+    }
+    return matched;
   }
 
   List<JsonObj> _serializeDogsForAI() {
@@ -447,7 +509,7 @@ class _TrialsViewState extends State<TrialsView> {
             else
               ..._events.map(
                 (ev) => TrialEventCard(
-                  event: ev,
+                  event: JsonObj.from(ev)..['needed_for_dogs'] = _computeRealNeededDogs(ev),
                   unseenAlerts: _findUnseenJudgeAlerts(ev),
                   onAddToSchedule: () => _addEventToSchedule(ev),
                   onOpenRegistration: () => _openRegistrationLink(ev),

@@ -40,6 +40,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
 
   int _tabIndex = 0;
   int _selectedDogIdx = 0;
+  int? _trialsFocusDogIdx;
+  int _trialsFocusTrigger = 0;
 
   JsonObj? _activeRoadmap;
   bool _loadingRoadmap = false;
@@ -613,7 +615,11 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                   loadingRoadmap: _loadingRoadmap,
                   historyByDogId: _historyByDogId,
                   onOpenQuickLog: () => _openQuickLogSheet(_selectedDogIdx),
-                  onFindEvent: () => setState(() => _tabIndex = 2),
+                  onFindEvent: () => setState(() {
+                    _trialsFocusDogIdx = _selectedDogIdx;
+                    _trialsFocusTrigger++;
+                    _tabIndex = 2;
+                  }),
                   onDeleteLog: (logId) async {
                     final messenger = ScaffoldMessenger.of(context);
                     await _api.deleteShowLog(logId);
@@ -621,7 +627,10 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                     messenger.showSnackBar(const SnackBar(content: Text('Show log deleted.')));
                   },
                 ),
-          TrialsView(api: _api, 
+          TrialsView(
+              api: _api,
+              focusDogIdx: _trialsFocusDogIdx,
+              focusTrigger: _trialsFocusTrigger, 
             dogs: _dogs,
             onQuickLogFromSchedule: ({
               required int dogIndex,
