@@ -24,6 +24,46 @@ class ShowDayLiveTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rosterNames = dogs.map((d) => d.callName.toString().toLowerCase().trim()).toSet();
+    final activeRuns = rosterNames.isEmpty
+        ? const <JsonObj>[]
+        : runs.where((r) {
+            final name = (r['dog_name'] ?? '').toString().toLowerCase().trim();
+            return rosterNames.contains(name);
+          }).toList();
+
+    if (activeRuns.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.event_available, size: 40, color: Color(0xFF1E3A8A)),
+                SizedBox(height: 10),
+                Text(
+                  'No Scheduled Runs Yet',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Switch to Event Finder and tap "Add to Schedule" on any upcoming trial to build your Show Day Live ring timeline.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: [
@@ -71,7 +111,7 @@ class ShowDayLiveTab extends StatelessWidget {
               ],
             ),
           ),
-        ...runs.map((run) {
+        ...activeRuns.map((run) {
           final handler = (run['assigned_handler'] ?? 'Me').toString();
           final dogsAhead = run['dogs_ahead'] ?? 0;
           return Card(
