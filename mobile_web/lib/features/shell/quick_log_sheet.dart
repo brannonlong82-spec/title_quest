@@ -1,3 +1,4 @@
+import '../../core/utils/k9_haptics.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../models/dog_profile.dart';
@@ -478,6 +479,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
         });
       }
 
+      if ((_selectedSports.contains('conformation') && _liveMajor) || (_selectedSports.any((String s) => s != 'conformation') && _perfOutcome == 'q')) { K9Haptics.celebrate(); } else { K9Haptics.success(); }
       await widget.onSaved();
       if (mounted) Navigator.pop(context);
 
@@ -568,7 +570,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                 itemBuilder: (_, int idx) => ChoiceChip(
                   label: Text(widget.dogs[idx].callName),
                   selected: idx == _dogIdx,
-                  onSelected: (_) => _onSelectDog(idx),
+                  onSelected: (_) { K9Haptics.tap(); _onSelectDog(idx); },
                 ),
               ),
             ),
@@ -792,7 +794,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                     const Text('Dogs Defeated:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                     IconButton(
                       onPressed: () {
-                        setState(() => _dogsDefeated = (_dogsDefeated - 1).clamp(0, 200));
+                        K9Haptics.impact(); setState(() => _dogsDefeated = (_dogsDefeated - 1).clamp(0, 200));
                         _recalcConformationPoints();
                       },
                       icon: const Icon(Icons.remove_circle_outline),
@@ -800,7 +802,7 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                     Text('$_dogsDefeated', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                     IconButton(
                       onPressed: () {
-                        setState(() => _dogsDefeated++);
+                        K9Haptics.impact(); setState(() => _dogsDefeated++);
                         _recalcConformationPoints();
                       },
                       icon: const Icon(Icons.add_circle_outline),

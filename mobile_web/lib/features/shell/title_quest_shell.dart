@@ -1,3 +1,4 @@
+import '../../core/utils/k9_haptics.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../../core/widgets/k9_icon_badges.dart';
 import '../health/health_records_tab.dart';
@@ -693,7 +694,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+        onDestinationSelected: (i) { K9Haptics.tap(); setState(() => _tabIndex = i); },
         destinations: const [
           NavigationDestination(
             icon: K9NavIcon(icon: LucideIcons.dog),

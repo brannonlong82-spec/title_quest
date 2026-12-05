@@ -1,3 +1,4 @@
+import '../../core/widgets/k9_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/api_client.dart';
@@ -416,18 +417,11 @@ AKC Division:      $division
                     ),
                     const SizedBox(height: 10),
                     if (_litters.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: const Text(
-                          'No litters recorded yet. Tap "+ Add Litter" to group offspring or manage puppy buyer updates.',
-                          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                        ),
+                      const K9EmptyState(
+                        compact: true,
+                        type: K9EmptyIllustrationType.kennel,
+                        title: 'No Litters Logged Yet',
+                        subtitle: 'Track whelpings, puppy placements, and combined offspring AKC title progress.',
                       )
                     else
                       ..._litters.map(
@@ -487,18 +481,11 @@ AKC Division:      $division
                       ],
                     ),
                     if (_teamMembers.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: const Text(
-                          'No co-owners or handlers added yet. Invite a co-owner, handler, or breeder to share specific dogs.',
-                          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                        ),
+                      const K9EmptyState(
+                        compact: true,
+                        type: K9EmptyIllustrationType.kennel,
+                        title: 'No Co-Owners or Handlers Linked',
+                        subtitle: 'Share ringside logging or full edit access with your co-owners, trainers, and agents.',
                       )
                     else
                       ..._teamMembers.map(
@@ -548,18 +535,11 @@ AKC Division:      $division
                     ),
                     const SizedBox(height: 8),
                     if (_expenses.isEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: const Text(
-                          'No expenses logged yet. Track entry fees, hotel stays, and handler fees per dog.',
-                          style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                        ),
+                      const K9EmptyState(
+                        compact: true,
+                        type: K9EmptyIllustrationType.kennel,
+                        title: 'No Season Expenses Logged',
+                        subtitle: 'Record entry fees, hotel stays, and handler travel to track per-dog season totals.',
                       )
                     else
                       ..._expenses.map(
@@ -590,9 +570,11 @@ AKC Division:      $division
                     const Text('AKC Entry & Vital Records Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     if (widget.dogs.isEmpty)
-                      const Text(
-                        'Add a dog on My Team to generate pre-filled AKC entry summaries.',
-                        style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                      const K9EmptyState(
+                        compact: true,
+                        type: K9EmptyIllustrationType.kennel,
+                        title: 'No Dogs on Roster Yet',
+                        subtitle: 'Add a dog on My Team to generate pre-filled AKC entry summaries.',
                       )
                     else
                       Wrap(

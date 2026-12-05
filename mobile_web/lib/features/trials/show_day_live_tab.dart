@@ -1,3 +1,4 @@
+import '../../core/widgets/k9_empty_state.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 
@@ -36,29 +37,10 @@ class ShowDayLiveTab extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: const Column(
-              children: [
-                Icon(Icons.event_available, size: 40, color: Color(0xFF1E3A8A)),
-                SizedBox(height: 10),
-                Text(
-                  'No Scheduled Runs Yet',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Switch to Event Finder and tap "Add to Schedule" on any upcoming trial to build your Show Day Live ring timeline.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                ),
-              ],
-            ),
+          const K9EmptyState(
+            type: K9EmptyIllustrationType.trials,
+            title: 'No Scheduled Runs Yet',
+            subtitle: 'Switch to Event Finder and tap "Add to Schedule" on any upcoming trial to build your Show Day Live ring timeline.',
           ),
         ],
       );

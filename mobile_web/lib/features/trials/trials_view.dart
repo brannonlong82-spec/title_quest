@@ -1,3 +1,5 @@
+import '../../core/utils/k9_haptics.dart';
+import '../../core/widgets/k9_empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -301,6 +303,7 @@ class _TrialsViewState extends State<TrialsView> {
   }
 
   Future<void> _cycleHandler(JsonObj run) async {
+    K9Haptics.impact();
     const handlers = ['Me', 'Co-Owner', 'Agent / Trainer'];
     final curr = (run['assigned_handler'] ?? 'Me').toString();
     final next = handlers[(handlers.indexOf(curr) + 1) % handlers.length];
@@ -347,7 +350,7 @@ class _TrialsViewState extends State<TrialsView> {
                       ),
                     ],
                     selected: {_mode},
-                    onSelectionChanged: (s) => setState(() => _mode = s.first),
+                    onSelectionChanged: (s) { K9Haptics.tap(); setState(() => _mode = s.first); },
                   ),
                   const Spacer(),
                   if (_mode == 0)
@@ -470,41 +473,19 @@ class _TrialsViewState extends State<TrialsView> {
                 ),
               )
             else if (_events.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(Icons.travel_explore, size: 36, color: Colors.blueGrey),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'No matching events within those filters.',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Try expanding Radius to "Any Distance", switching State to "All States", or selecting "All Events".',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () {
-                        setState(() {
-                          _selectedState = 'ALL';
-                          _maxMiles = 0;
-                          _eventScope = 'all';
-                        });
-                        _loadTrialsData();
-                      },
-                      child: const Text('Reset Filters'),
-                    ),
-                  ],
-                ),
+              K9EmptyState(
+                type: K9EmptyIllustrationType.trials,
+                title: 'No Matching Trials in This Radius',
+                subtitle: 'Expand Radius to "Any Distance", switch State to "All States", or view all upcoming AKC events.',
+                primaryLabel: 'Reset Search Filters',
+                onPrimaryPressed: () {
+                  setState(() {
+                    _selectedState = 'ALL';
+                    _maxMiles = 0;
+                    _eventScope = 'all';
+                  });
+                  _loadTrialsData();
+                },
               )
             else
               ..._events.map(

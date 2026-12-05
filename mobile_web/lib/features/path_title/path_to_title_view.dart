@@ -1,3 +1,4 @@
+import '../../core/utils/k9_haptics.dart';
 
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
@@ -161,6 +162,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
   }
 
   Future<void> _showEventDetailsDialog(dynamic dog, ReqNode node) async {
+    K9Haptics.tap();
     if (node.linkedEvent != null) {
       await _openHistoryEventCard(dog, node.linkedEvent!);
       return;

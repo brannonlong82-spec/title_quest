@@ -1,3 +1,4 @@
+import '../../core/widgets/k9_empty_state.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -56,7 +57,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   String _dogIdOf(dynamic d) {
-    if (d is Map) return (d['id'] ?? '').toString();
+    if (d is Map) { return (d['id'] ?? '').toString(); }
     try {
       return (d.id ?? '').toString();
     } catch (_) {
@@ -65,7 +66,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   String _dogNameOf(dynamic d) {
-    if (d is Map) return (d['call_name'] ?? 'Dog').toString();
+    if (d is Map) { return (d['call_name'] ?? 'Dog').toString(); }
     try {
       return (d.callName ?? 'Dog').toString();
     } catch (_) {
@@ -74,11 +75,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   dynamic get _selectedDog {
-    if (widget.dogs.isEmpty) return null;
-    return widget.dogs.firstWhere(
-      (d) => _dogIdOf(d) == _selectedDogId,
-      orElse: () => widget.dogs.first,
-    );
+    if (widget.dogs.isEmpty)
+              const K9EmptyState(
+                type: K9EmptyIllustrationType.health,
+                title: 'Add a Dog to Start Your Health Vault',
+                subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
+              );
   }
 
   @override
@@ -153,7 +155,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
         type: FileType.custom,
         allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'],
       );
-      if (files.isEmpty) return;
+      if (files.isEmpty) { return; }
 
       final file = files.first;
       final ext = (file.extension ?? '').toLowerCase();
@@ -789,29 +791,11 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (filteredRecords.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: const Column(
-                    children: [
-                      Icon(Icons.folder_special_outlined, size: 36, color: Colors.blueGrey),
-                      SizedBox(height: 8),
-                      Text(
-                        'No health clearances or vaccine records logged yet.',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Use the form above or import an OFA / Vet PDF to build a shareable health dossier.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-                      ),
-                    ],
-                  ),
+                const K9EmptyState(
+                  compact: true,
+                  type: K9EmptyIllustrationType.health,
+                  title: 'No Health or OFA Records Yet',
+                  subtitle: 'Log OFA clearances, DNA panels, or vaccine due dates above to keep every dog show-ready.',
                 )
               else
                 ...filteredRecords.map((rec) {
