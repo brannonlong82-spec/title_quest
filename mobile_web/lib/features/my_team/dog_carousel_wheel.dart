@@ -145,7 +145,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
         final isCompact = maxW < 480;
 
         // Exact 2.5 : 3.5 baseball trading-card ratio (5 : 7 = 0.7143)
-        final double cardW = isCompact ? 200.0 : 225.0;
+        final double cardW = isCompact ? 220.0 : 255.0;
         final double cardH = cardW * (3.5 / 2.5); // 280px mobile, 315px desktop
         final double stageH = cardH + 46.0;
         final double radiusX = (maxW * (isCompact ? 0.30 : 0.33)).clamp(95.0, 310.0);

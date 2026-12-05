@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/widgets/k9_empty_state.dart';
 import '../../models/dog_profile.dart';
 import 'dog_carousel_wheel.dart';
@@ -56,61 +55,89 @@ class MyTeamView extends StatelessWidget {
     return null;
   }
 
-  Future<void> _openSocialUrl(String platform, String rawVal) async {
-    String url = rawVal.trim();
-    if (url.isEmpty) {
-      return;
+  /// Extracts earned prefix/suffix titles from registeredName or falls back to prerequisite status
+  String _deriveTitlesReceived(DogProfile d) {
+    final code = d.targetCode.toUpperCase().trim();
+    if (d.earned >= d.requiredCount && d.requiredCount > 0) {
+      return code;
     }
-    if (!url.startsWith('http')) {
-      final clean = url.startsWith('@') ? url.substring(1) : url;
-      switch (platform) {
-        case 'instagram':
-          url = 'https://instagram.com/$clean';
-          break;
-        case 'tiktok':
-          url = 'https://tiktok.com/@$clean';
-          break;
-        case 'facebook':
-          url = 'https://facebook.com/$clean';
-          break;
-        case 'youtube':
-          url = 'https://youtube.com/@$clean';
-          break;
-        default:
-          url = 'https://$clean';
-      }
-    }
-    final uri = Uri.tryParse(url);
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    switch (code) {
+      case 'GCH':
+        return 'CH';
+      case 'GCHB':
+        return 'CH \u2022 GCH';
+      case 'GCHS':
+        return 'CH \u2022 GCHB';
+      case 'GCHG':
+        return 'CH \u2022 GCHS';
+      case 'GCHP':
+        return 'CH \u2022 GCHG';
+      case 'MACH':
+        return 'MX \u2022 MXJ';
+      case 'RACH':
+        return 'RM \u2022 RAE';
+      case 'OTCH':
+        return 'UDX';
+      default:
+        return 'In Progress';
     }
   }
 
-  Widget _buildStatCell(String value, String label) {
-    return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF0F172A),
+  Widget _buildGoalProgressRow({
+    required String label,
+    required String trailingValue,
+    required double progress,
+    required Color barColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  trailingValue,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF1E3A8A),
+                  ),
+                ),
+              ],
             ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 8.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: Color(0xFF64748B),
+            const SizedBox(height: 4),
+            LinearProgressIndicator(
+              value: progress.clamp(0.0, 1.0),
+              minHeight: 5,
+              borderRadius: BorderRadius.circular(4),
+              color: barColor,
+              backgroundColor: const Color(0xFFE2E8F0),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -123,299 +150,339 @@ class MyTeamView extends StatelessWidget {
   ) {
     final bool isConf = d.activeSport.toLowerCase() == 'conformation';
     final ImageProvider? avatarImage = _resolveDogPhoto(d.profilePhotoUrl);
-    final double progress = (d.earned / (d.requiredCount > 0 ? d.requiredCount : 1)).clamp(0.0, 1.0);
-    final String sportLabel = d.activeSport.replaceAll('_', ' ').toUpperCase();
+    final String titlesReceived = _deriveTitlesReceived(d);
+    final String akcNum = d.akcNumber.trim().isNotEmpty ? d.akcNumber.trim() : 'Not set';
+    final String chipNum = d.microchipNumber.trim().isNotEmpty ? d.microchipNumber.trim() : 'Not set';
+
+    final int reqPts = d.requiredCount > 0 ? d.requiredCount : 1;
+    final double primaryRatio = (d.earned / reqPts).clamp(0.0, 1.0);
+    final int reqMajors = (d.targetCode.toUpperCase().startsWith('GCH')) ? 3 : 2;
+    final double secondRatio = isConf
+        ? (d.majorsEarned / reqMajors).clamp(0.0, 1.0)
+        : (d.judges.length / 2).clamp(0.0, 1.0);
+    final int reqJudges = isConf ? 3 : 2;
+    final double thirdRatio = isConf
+        ? (d.judges.length / reqJudges).clamp(0.0, 1.0)
+        : (d.showsEntered > 0 ? 1.0 : 0.15);
 
     return AspectRatio(
       aspectRatio: 2.5 / 3.5,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            colors: isFocused
-                ? const [Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFFB45309)]
-                : const [Color(0xFFCBD5E1), Color(0xFF94A3B8)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isFocused ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+            width: isFocused ? 2.6 : 1.5,
           ),
           boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF0F172A).withValues(alpha: isFocused ? 0.20 : 0.08),
-              blurRadius: isFocused ? 18 : 8,
-              offset: Offset(0, isFocused ? 8 : 4),
-            ),
+            if (isFocused)
+              BoxShadow(
+                color: const Color(0xFFD97706).withValues(alpha: 0.25),
+                blurRadius: 16,
+                spreadRadius: 1,
+                offset: const Offset(0, 6),
+              )
+            else
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.08),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
           ],
         ),
-        padding: const EdgeInsets.all(3.2),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onSelectDogForRoadmap(origIdx),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11.5),
+          child: Material(
+            color: Colors.white,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1. Top Trading-Card Sport & Goal Banner
+                  // === TOP ZONE: Left Identity Details + Right Titles Received & Framed Avatar ===
                   SizedBox(
-                    height: 24,
+                    height: 126,
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0F172A),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            sportLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
+                        // Left Column: Call Name, AKC Registered Name, Breed, AKC Reg #, Chip #
+                        Expanded(
+                          flex: 56,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      d.callName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.w900,
+                                        height: 1.05,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  if (d.sex.toUpperCase() == 'F' && onOpenHeatTracker != null)
+                                    InkWell(
+                                      onTap: () => onOpenHeatTracker!(d),
+                                      child: const Padding(
+                                        padding: EdgeInsets.only(left: 2),
+                                        child: Icon(Icons.favorite, size: 13, color: Colors.pink),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                d.registeredName.isNotEmpty ? d.registeredName : 'AKC Registered Name',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.15,
+                                  color: Color(0xFF1E293B),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                d.breed,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                'AKC Reg #: $akcNum',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Chip #: $chipNum',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
-                        if (d.sex.toUpperCase() == 'F' && onOpenHeatTracker != null)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => onOpenHeatTracker!(d),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 3),
-                              child: Icon(Icons.favorite_border, size: 15, color: Colors.pink),
-                            ),
-                          ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => onEditDog(d),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 3),
-                            child: Icon(Icons.edit_outlined, size: 15, color: Color(0xFF475569)),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFEF3C7),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFF59E0B)),
-                          ),
-                          child: Text(
-                            d.targetCode,
-                            style: const TextStyle(
-                              color: Color(0xFF92400E),
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w900,
-                            ),
+                        const SizedBox(width: 8),
+                        // Right Column: Titles Received Header + Square/Portrait Framed Image/Avatar
+                        Expanded(
+                          flex: 44,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                titlesReceived == 'In Progress'
+                                    ? 'Titles: None Yet'
+                                    : 'Titles: $titlesReceived',
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () => onEditDog(d),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: const Color(0xFF0F172A),
+                                        width: 2.0,
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: avatarImage != null
+                                        ? Image(
+                                            image: avatarImage,
+                                            fit: BoxFit.cover,
+                                            alignment: Alignment.topCenter,
+                                          )
+                                        : Container(
+                                            decoration: const BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
+                                                begin: Alignment.topLeft,
+                                                end: Alignment.bottomRight,
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  d.callName.isNotEmpty
+                                                      ? d.callName[0].toUpperCase()
+                                                      : '?',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 28,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                                const Text(
+                                                  '+ Photo',
+                                                  style: TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 8.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 9),
 
-                  // 2. Baseball Card Portrait Photo Frame
+                  // === MIDDLE ZONE: 3 Stacked Goals & Progress Tracks ===
                   Expanded(
                     child: GestureDetector(
-                      onTap: () => onEditDog(d),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF2563EB)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onSelectDogForRoadmap(origIdx),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildGoalProgressRow(
+                            label: 'Goal: ${d.targetCode} (${d.targetName})',
+                            trailingValue: isConf
+                                ? '${d.earned}/${d.requiredCount} Pts'
+                                : '${d.earned}/${d.requiredCount} Legs',
+                            progress: primaryRatio,
+                            barColor: const Color(0xFF1E3A8A),
                           ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (avatarImage != null)
-                              Image(
-                                image: avatarImage,
-                                fit: BoxFit.cover,
-                                alignment: Alignment.topCenter,
-                              )
-                            else
-                              Center(
-                                child: Container(
-                                  width: 58,
-                                  height: 58,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                    border: Border.all(
-                                      color: const Color(0xFFFBBF24),
-                                      width: 2,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    d.callName.isNotEmpty ? d.callName[0].toUpperCase() : '?',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (d.socialHandle.isNotEmpty || d.socials.isNotEmpty)
-                              Positioned(
-                                left: 6,
-                                right: 6,
-                                bottom: 5,
-                                child: Row(
-                                  children: [
-                                    if (d.socialHandle.isNotEmpty)
-                                      Flexible(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.58),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            d.socialHandle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    if (d.socials.isNotEmpty) ...[
-                                      const Spacer(),
-                                      InkWell(
-                                        onTap: () {
-                                          final first = d.socials.entries.first;
-                                          _openSocialUrl(first.key, first.value);
-                                        },
-                                        child: Container(
-                                          padding: const EdgeInsets.all(3),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.58),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(Icons.open_in_new, size: 11, color: Colors.white),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                          _buildGoalProgressRow(
+                            label: isConf ? 'Major Wins Required' : 'Qualifying Judges',
+                            trailingValue: isConf
+                                ? '${d.majorsEarned}/$reqMajors Majors'
+                                : '${d.judges.length}/$reqJudges Judges',
+                            progress: secondRatio,
+                            barColor: const Color(0xFFD97706),
+                          ),
+                          _buildGoalProgressRow(
+                            label: isConf
+                                ? 'Unique Judges \u2022 ${d.showsEntered} Shows'
+                                : '${d.activeSport.toUpperCase()} \u2022 Trials Logged',
+                            trailingValue: isConf
+                                ? '${d.judges.length}/$reqJudges Judges'
+                                : '${d.showsEntered} Trials',
+                            progress: thirdRatio,
+                            barColor: const Color(0xFF0D9488),
+                          ),
+                        ],
                       ),
                     ),
                   ),
 
-                  const SizedBox(height: 6),
+                  const Divider(height: 8, thickness: 1, color: Color(0xFFE2E8F0)),
 
-                  // 3. Classic Trading-Card Nameplate
-                  Text(
-                    d.callName.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.3,
-                      color: Color(0xFF0F172A),
-                    ),
-                  ),
-                  Text(
-                    '${d.registeredName} \u2022 ${d.breed}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF475569),
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  // 4. 3-Column Baseball Stat Box + Progress Bar
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            _buildStatCell(
-                              '${d.earned}/${d.requiredCount}',
-                              isConf ? 'PTS' : 'LEGS',
-                            ),
-                            Container(width: 1, height: 20, color: const Color(0xFFE2E8F0)),
-                            _buildStatCell(
-                              isConf ? '${d.majorsEarned}/2' : '${d.judges.length}',
-                              isConf ? 'MAJORS' : 'JUDGES',
-                            ),
-                            Container(width: 1, height: 20, color: const Color(0xFFE2E8F0)),
-                            _buildStatCell(
-                              '${d.showsEntered}',
-                              isConf ? 'SHOWS' : 'TRIALS',
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(4),
-                          color: progress >= 0.75
-                              ? const Color(0xFFD97706)
-                              : const Color(0xFF1E3A8A),
-                          backgroundColor: const Color(0xFFE2E8F0),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  // 5. Card Footer Actions
+                  // === BOTTOM FOOTER: Profile Link (Left) | Quick +Log (Center) | Edit Link (Right) ===
                   SizedBox(
-                    height: 26,
+                    height: 24,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Path \u2192',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E3A8A),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => onSelectDogForRoadmap(origIdx),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.account_box_outlined, size: 13, color: Color(0xFF1E3A8A)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Profile',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF1E3A8A),
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        FilledButton.tonalIcon(
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 0),
-                            minimumSize: const Size(0, 26),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => onQuickLogDog(origIdx),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDBEAFE),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              '+ Log',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF1E3A8A),
+                              ),
+                            ),
                           ),
-                          onPressed: () => onQuickLogDog(origIdx),
-                          icon: const Icon(Icons.add, size: 14),
-                          label: const Text('Log', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => onEditDog(d),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.edit_outlined, size: 13, color: Color(0xFF0F172A)),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Edit',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                    color: Color(0xFF0F172A),
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
