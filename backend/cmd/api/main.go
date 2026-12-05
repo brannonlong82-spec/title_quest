@@ -313,6 +313,7 @@ registerTrialRoutes(mux)
 	registerLitterBuyerRoutes(mux)
 	registerPasswordResetRoutes(mux, repo)
 	registerDogRoutes(mux, repo)
+	registerLogUpdateRoutes(mux, repo)
 	registerTierRoutes(mux, repo)
 	registerBillingRoutes(mux, repo)
 

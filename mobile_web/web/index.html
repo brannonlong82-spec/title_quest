@@ -42,5 +42,22 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    if ('serviceWorker' in navigator && !sessionStorage.getItem('tq_sw_cleanup_v2')) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        if (regs.length > 0) {
+          Promise.all(regs.map(function(r) { return r.unregister(); })).then(function() {
+            if ('caches' in window) {
+              caches.keys().then(function(keys) { keys.forEach(function(k) { caches.delete(k); }); });
+            }
+            sessionStorage.setItem('tq_sw_cleanup_v2', '1');
+            window.location.reload();
+          });
+        } else {
+          sessionStorage.setItem('tq_sw_cleanup_v2', '1');
+        }
+      });
+    }
+  </script>
 </body>
 </html>

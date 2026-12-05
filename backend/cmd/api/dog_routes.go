@@ -119,7 +119,8 @@ dogs = applyStatsToDogs(dogs, logsByDog)
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{
 "dogs":        dogs,
-"logs_by_dog": logsByDog,
+"logs_by_dog":  logsByDog,
+				"goals_by_dog": fetchGoalsByDogMap(r.Context(), repo, dogs),
 })
 return
 }
@@ -136,7 +137,8 @@ dogs = applyStatsToDogs(dogs, logsByDog)
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{
 "dogs":        dogs,
-"logs_by_dog": logsByDog,
+"logs_by_dog":  logsByDog,
+				"goals_by_dog": fetchGoalsByDogMap(r.Context(), repo, dogs),
 })
 })
 

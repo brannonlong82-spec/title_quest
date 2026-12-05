@@ -31,7 +31,7 @@ jobs:
         working-directory: mobile_web
         run: |
           flutter pub get
-          flutter build web --release \
+          flutter build web --release --pwa-strategy=none \
             --base-href "/title_quest/" \
             --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }}
 
