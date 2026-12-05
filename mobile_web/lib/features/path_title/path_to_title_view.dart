@@ -204,7 +204,6 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     if (chosen == null || widget.api == null) return;
 
     final String dogId = (dog.id ?? '').toString();
-    if (context.mounted) final ScaffoldMessengerState _ = ScaffoldMessenger.of(context);
     try {
       await widget.api!.addDogGoal(dogId, chosen);
       await _syncCurrentDogData();
