@@ -1,3 +1,8 @@
 
 .env
 backend/.env
+.idea/
+mobile_web/.dart_tool/
+mobile_web/build/
+mobile_web/.flutter-plugins
+mobile_web/.flutter-plugins-dependencies
