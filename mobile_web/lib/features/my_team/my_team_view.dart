@@ -1,3 +1,4 @@
+import 'dog_carousel_wheel.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -138,66 +139,65 @@ class MyTeamView extends StatelessWidget {
                         ),
                       ],
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                      itemCount: dogs.length + 1,
-                      itemBuilder: (ctx, idx) {
-                        if (idx == 0) {
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'My Roster (${dogs.length} / $maxLabel Dogs)',
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                    ),
-                                    InkWell(
-                                      onTap: onOpenSubscription,
-                                      child: Text(
-                                        'Plan: ${currentTier.toUpperCase()} • Tap to change tier',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: Color(0xFF1E3A8A),
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    OutlinedButton.icon(
-                                      onPressed: onOpenSubscription,
-                                      icon: const Icon(Icons.workspace_premium, size: 16),
-                                      label: const Text('Plan'),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    FilledButton.tonalIcon(
-                                      onPressed: onAddDog,
-                                      icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('Add Dog'),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                  : SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 88),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'My Roster (${dogs.length} / $maxLabel Dogs)',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                             ),
-                          );
-                        }
-
-                        final dogIdx = idx - 1;
-                        final d = dogs[dogIdx];
-                        final isConf = d.activeSport == 'conformation';
-                        final avatarImage = _resolveDogPhoto(d.profilePhotoUrl);
-
-                        return Card(
+                            InkWell(
+                              onTap: onOpenSubscription,
+                              child: Text(
+                                'Plan: ${currentTier.toUpperCase()} • Tap to change tier',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF1E3A8A),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: onOpenSubscription,
+                              icon: const Icon(Icons.workspace_premium, size: 16),
+                              label: const Text('Plan'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.icon(
+                              onPressed: onAddDog,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Add Dog'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  DogCarouselWheel(
+                    dogs: dogs,
+                    cardHeight: 350,
+                    cardBuilder: (ctx, dog, origIdx, isFocused) {
+                      final d = dog;
+                      final bool isConf = d.activeSport.toLowerCase() == 'conformation';
+                      return Card(
                           margin: const EdgeInsets.only(bottom: 12),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(16),
-                            onTap: () => onSelectDogForRoadmap(dogIdx),
+                            onTap: () => onSelectDogForRoadmap(origIdx),
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(
@@ -210,8 +210,8 @@ class MyTeamView extends StatelessWidget {
                                         child: CircleAvatar(
                                           radius: 26,
                                           backgroundColor: const Color(0xFF1E3A8A),
-                                          backgroundImage: avatarImage,
-                                          child: avatarImage == null
+                                          backgroundImage: _resolveDogPhoto(d),
+                                          child: _resolveDogPhoto(d) == null
                                               ? Text(
                                                   d.callName.isNotEmpty ? d.callName[0].toUpperCase() : '?',
                                                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
@@ -249,7 +249,7 @@ class MyTeamView extends StatelessWidget {
                                         onPressed: () => onEditDog(d),
                                       ),
                                       FilledButton.tonalIcon(
-                                        onPressed: () => onQuickLogDog(dogIdx),
+                                        onPressed: () => onQuickLogDog(origIdx),
                                         icon: const Icon(Icons.add, size: 18),
                                         label: const Text('Log'),
                                       ),
@@ -291,8 +291,11 @@ class MyTeamView extends StatelessWidget {
                             ),
                           ),
                         );
-                      },
-                    ),
+                    },
+                  ),
+                ],
+              ),
+            ),
         ),
       ),
     );
