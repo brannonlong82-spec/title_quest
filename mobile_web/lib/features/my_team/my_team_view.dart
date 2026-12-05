@@ -37,7 +37,9 @@ class MyTeamView extends StatelessWidget {
   });
 
   ImageProvider? _resolveDogPhoto(String raw) {
-    if (raw.isEmpty) return null;
+    if (raw.isEmpty) {
+      return null;
+    }
     if (raw.startsWith('data:image')) {
       final idx = raw.indexOf(',');
       if (idx != -1) {
@@ -48,13 +50,17 @@ class MyTeamView extends StatelessWidget {
         }
       }
     }
-    if (raw.startsWith('http')) return NetworkImage(raw);
+    if (raw.startsWith('http')) {
+      return NetworkImage(raw);
+    }
     return null;
   }
 
   Future<void> _openSocialUrl(String platform, String rawVal) async {
     String url = rawVal.trim();
-    if (url.isEmpty) return;
+    if (url.isEmpty) {
+      return;
+    }
     if (!url.startsWith('http')) {
       final clean = url.startsWith('@') ? url.substring(1) : url;
       switch (platform) {
@@ -80,10 +86,352 @@ class MyTeamView extends StatelessWidget {
     }
   }
 
+  Widget _buildStatCell(String value, String label) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+              color: Color(0xFF64748B),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBaseballDogCard(
+    BuildContext context,
+    DogProfile d,
+    int origIdx,
+    bool isFocused,
+  ) {
+    final bool isConf = d.activeSport.toLowerCase() == 'conformation';
+    final ImageProvider? avatarImage = _resolveDogPhoto(d.profilePhotoUrl);
+    final double progress = (d.earned / (d.requiredCount > 0 ? d.requiredCount : 1)).clamp(0.0, 1.0);
+    final String sportLabel = d.activeSport.replaceAll('_', ' ').toUpperCase();
+
+    return AspectRatio(
+      aspectRatio: 2.5 / 3.5,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            colors: isFocused
+                ? const [Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFFB45309)]
+                : const [Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: isFocused ? 0.20 : 0.08),
+              blurRadius: isFocused ? 18 : 8,
+              offset: Offset(0, isFocused ? 8 : 4),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.all(3.2),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onSelectDogForRoadmap(origIdx),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Top Trading-Card Sport & Goal Banner
+                  SizedBox(
+                    height: 24,
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            sportLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (d.sex.toUpperCase() == 'F' && onOpenHeatTracker != null)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => onOpenHeatTracker!(d),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 3),
+                              child: Icon(Icons.favorite_border, size: 15, color: Colors.pink),
+                            ),
+                          ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => onEditDog(d),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 3),
+                            child: Icon(Icons.edit_outlined, size: 15, color: Color(0xFF475569)),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: const Color(0xFFF59E0B)),
+                          ),
+                          child: Text(
+                            d.targetCode,
+                            style: const TextStyle(
+                              color: Color(0xFF92400E),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  // 2. Baseball Card Portrait Photo Frame
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => onEditDog(d),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF2563EB)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (avatarImage != null)
+                              Image(
+                                image: avatarImage,
+                                fit: BoxFit.cover,
+                                alignment: Alignment.topCenter,
+                              )
+                            else
+                              Center(
+                                child: Container(
+                                  width: 58,
+                                  height: 58,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                    border: Border.all(
+                                      color: const Color(0xFFFBBF24),
+                                      width: 2,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    d.callName.isNotEmpty ? d.callName[0].toUpperCase() : '?',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (d.socialHandle.isNotEmpty || d.socials.isNotEmpty)
+                              Positioned(
+                                left: 6,
+                                right: 6,
+                                bottom: 5,
+                                child: Row(
+                                  children: [
+                                    if (d.socialHandle.isNotEmpty)
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.58),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            d.socialHandle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (d.socials.isNotEmpty) ...[
+                                      const Spacer(),
+                                      InkWell(
+                                        onTap: () {
+                                          final first = d.socials.entries.first;
+                                          _openSocialUrl(first.key, first.value);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.58),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(Icons.open_in_new, size: 11, color: Colors.white),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  // 3. Classic Trading-Card Nameplate
+                  Text(
+                    d.callName.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.3,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  Text(
+                    '${d.registeredName} \u2022 ${d.breed}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  // 4. 3-Column Baseball Stat Box + Progress Bar
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            _buildStatCell(
+                              '${d.earned}/${d.requiredCount}',
+                              isConf ? 'PTS' : 'LEGS',
+                            ),
+                            Container(width: 1, height: 20, color: const Color(0xFFE2E8F0)),
+                            _buildStatCell(
+                              isConf ? '${d.majorsEarned}/2' : '${d.judges.length}',
+                              isConf ? 'MAJORS' : 'JUDGES',
+                            ),
+                            Container(width: 1, height: 20, color: const Color(0xFFE2E8F0)),
+                            _buildStatCell(
+                              '${d.showsEntered}',
+                              isConf ? 'SHOWS' : 'TRIALS',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(4),
+                          color: progress >= 0.75
+                              ? const Color(0xFFD97706)
+                              : const Color(0xFF1E3A8A),
+                          backgroundColor: const Color(0xFFE2E8F0),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  // 5. Card Footer Actions
+                  SizedBox(
+                    height: 26,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Path \u2192',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1E3A8A),
+                          ),
+                        ),
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 0),
+                            minimumSize: const Size(0, 26),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => onQuickLogDog(origIdx),
+                          icon: const Icon(Icons.add, size: 14),
+                          label: const Text('Log', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final maxLabel = maxDogs >= 9999 ? '\u221E' : '$maxDogs';
-    final hasAnySocials = dogs.any((d) => d.socials.isNotEmpty);
 
     return SafeArea(
       bottom: false,
@@ -132,12 +480,12 @@ class MyTeamView extends StatelessWidget {
                       )
                     : SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(0, 8, 0, 84),
+                        padding: const EdgeInsets.fromLTRB(0, 6, 0, 80),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
                               child: Wrap(
                                 alignment: WrapAlignment.spaceBetween,
                                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -186,179 +534,7 @@ class MyTeamView extends StatelessWidget {
                             ),
                             DogCarouselWheel(
                               dogs: dogs,
-                              cardHeight: hasAnySocials ? 176 : 144,
-                              cardBuilder: (ctx, d, origIdx, isFocused) {
-                                final bool isConf = d.activeSport.toLowerCase() == 'conformation';
-                                final ImageProvider? avatarImage = _resolveDogPhoto(d.profilePhotoUrl);
-                                final double progress = (d.earned / (d.requiredCount > 0 ? d.requiredCount : 1)).clamp(0.0, 1.0);
-
-                                return Card(
-                                  elevation: isFocused ? 3 : 1,
-                                  margin: EdgeInsets.zero,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    side: BorderSide(
-                                      color: isFocused
-                                          ? const Color(0xFFD97706)
-                                          : const Color(0xFFE2E8F0),
-                                      width: isFocused ? 2.0 : 1.0,
-                                    ),
-                                  ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(16),
-                                    onTap: isFocused ? () => onSelectDogForRoadmap(origIdx) : null,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              GestureDetector(
-                                                onTap: () => onEditDog(d),
-                                                child: CircleAvatar(
-                                                  radius: 20,
-                                                  backgroundColor: const Color(0xFF1E3A8A),
-                                                  backgroundImage: avatarImage,
-                                                  child: avatarImage == null
-                                                      ? Text(
-                                                          d.callName.isNotEmpty ? d.callName[0].toUpperCase() : '?',
-                                                          style: const TextStyle(
-                                                            color: Colors.white,
-                                                            fontWeight: FontWeight.bold,
-                                                            fontSize: 15,
-                                                          ),
-                                                        )
-                                                      : null,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 10),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      children: [
-                                                        Flexible(
-                                                          child: Text(
-                                                            d.callName,
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
-                                                          ),
-                                                        ),
-                                                        if (d.socialHandle.isNotEmpty) ...[
-                                                          const SizedBox(width: 6),
-                                                          Flexible(
-                                                            child: Text(
-                                                              d.socialHandle,
-                                                              maxLines: 1,
-                                                              overflow: TextOverflow.ellipsis,
-                                                              style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ],
-                                                    ),
-                                                    Text(
-                                                      '${d.registeredName} \u2022 ${d.breed}',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (d.sex.toUpperCase() == 'F' && onOpenHeatTracker != null)
-                                                IconButton(
-                                                  visualDensity: VisualDensity.compact,
-                                                  padding: EdgeInsets.zero,
-                                                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                                  tooltip: 'Season / Heat Tracker',
-                                                  icon: const Icon(Icons.favorite_border, size: 17, color: Colors.pink),
-                                                  onPressed: () => onOpenHeatTracker!(d),
-                                                ),
-                                              IconButton(
-                                                visualDensity: VisualDensity.compact,
-                                                padding: EdgeInsets.zero,
-                                                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                                tooltip: 'Edit Photo, Socials & Title Goal',
-                                                icon: const Icon(Icons.edit_outlined, size: 17),
-                                                onPressed: () => onEditDog(d),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              FilledButton.tonalIcon(
-                                                style: FilledButton.styleFrom(
-                                                  visualDensity: VisualDensity.compact,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                ),
-                                                onPressed: () => onQuickLogDog(origIdx),
-                                                icon: const Icon(Icons.add, size: 15),
-                                                label: const Text('Log', style: TextStyle(fontSize: 12)),
-                                              ),
-                                            ],
-                                          ),
-                                          if (d.socials.isNotEmpty) ...[
-                                            const SizedBox(height: 6),
-                                            SizedBox(
-                                              height: 26,
-                                              child: ListView(
-                                                scrollDirection: Axis.horizontal,
-                                                children: d.socials.entries.map((entry) {
-                                                  return Padding(
-                                                    padding: const EdgeInsets.only(right: 5),
-                                                    child: ActionChip(
-                                                      visualDensity: VisualDensity.compact,
-                                                      padding: EdgeInsets.zero,
-                                                      avatar: const Icon(Icons.open_in_new, size: 11),
-                                                      label: Text(
-                                                        entry.key[0].toUpperCase() + entry.key.substring(1),
-                                                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
-                                                      ),
-                                                      onPressed: () => _openSocialUrl(entry.key, entry.value),
-                                                    ),
-                                                  );
-                                                }).toList(),
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 10),
-                                          LinearProgressIndicator(
-                                            value: progress,
-                                            minHeight: 6,
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  isConf
-                                                      ? '${d.targetCode}: ${d.earned}/${d.requiredCount} Pts \u2022 ${d.majorsEarned}/2 Maj \u2022 ${d.showsEntered} Shows'
-                                                      : '${d.targetCode}: ${d.earned}/${d.requiredCount} Legs \u2022 ${d.judges.length} Judges \u2022 ${d.showsEntered} Trials',
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              const Text(
-                                                'Path \u2192',
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Color(0xFF1E3A8A),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
+                              cardBuilder: _buildBaseballDogCard,
                             ),
                           ],
                         ),
