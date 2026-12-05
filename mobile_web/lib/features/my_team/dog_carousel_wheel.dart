@@ -146,10 +146,10 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
         // Exact 2.5 : 3.5 baseball trading-card ratio (5 : 7 = 0.7143)
         final double cardW = isCompact ? 220.0 : 255.0;
-        final double cardH = cardW * (3.5 / 2.5); // 280px mobile, 315px desktop
-        final double stageH = cardH + 46.0;
-        final double radiusX = (maxW * (isCompact ? 0.30 : 0.33)).clamp(95.0, 310.0);
-        final double radiusY = isCompact ? 18.0 : 24.0;
+        final double cardH = cardW * (3.5 / 2.5);
+        final double stageH = cardH + 42.0;
+        final double radiusX = (maxW * (isCompact ? 0.30 : 0.34)).clamp(105.0, 330.0);
+        final double radiusY = isCompact ? 16.0 : 22.0;
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -229,7 +229,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                 ),
               )
             else ...[
-              // 2. 360-Degree 3D Revolving Baseball-Card Wheel
+              // 2. Face-Forward Circular Orbit Wheel (Active = 100%, Inactive = 75%)
               Listener(
                 onPointerSignal: (event) {
                   if (event is PointerScrollEvent && count > 1) {
@@ -270,7 +270,6 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        // Subtle 3D Elliptical Turntable Track Ring
                         Positioned.fill(
                           child: CustomPaint(
                             painter: _WheelOrbitPainter(
@@ -431,7 +430,6 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       }
 
       final cosT = math.cos(theta);
-      // For very large rosters (9+ dogs), cull cards on the far back rim to keep the ring crisp
       if (count > 8 && cosT < -0.55) {
         continue;
       }
@@ -439,13 +437,13 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       entries.add(_WheelEntry(
         slot: slot,
         origIdx: filtered[slot],
-        theta: theta,
+        deltaAbs: delta.abs(),
         sinT: math.sin(theta),
         cosT: cosT,
       ));
     }
 
-    // Paint back-to-front by Z-depth (cos(theta): -1 back -> +1 front)
+    // Paint back-to-front by Z-depth along the circular orbit
     entries.sort((a, b) => a.cosT.compareTo(b.cosT));
 
     final centerX = stageW / 2.0;
@@ -454,20 +452,16 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     return entries.map((e) {
       final depth01 = ((e.cosT + 1.0) / 2.0).clamp(0.0, 1.0);
       final x = count == 1 ? 0.0 : e.sinT * radiusX;
-      // Turntable elevation: front card sits foreground-low, back cards rise along the rear arc
       final y = count == 1 ? 0.0 : (e.cosT * radiusY) - 4.0;
-      final scale = count == 1 ? 1.0 : (0.62 + 0.38 * math.pow(depth01, 0.85));
-      final opacity = count == 1 ? 1.0 : (0.46 + 0.54 * depth01).clamp(0.46, 1.0);
-      final rotateY = count == 1 ? 0.0 : (-e.sinT * 0.48);
-      final rotateZ = count == 1 ? 0.0 : (e.sinT * 0.065);
 
-      final isFocused = e.slot == activeSlot && depth01 > 0.88;
+      // Active card = 1.0 (100%); all inactive cards = 0.75 (3/4 size), smoothly interpolating within 1 slot of center
+      final double focusFactor = count == 1 ? 1.0 : (1.0 - e.deltaAbs).clamp(0.0, 1.0);
+      final double scale = 0.75 + (0.25 * Curves.easeOutCubic.transform(focusFactor));
+      final double opacity = count == 1
+          ? 1.0
+          : (0.72 + (0.28 * depth01)).clamp(0.72, 1.0);
 
-      final matrix = Matrix4.identity()
-        ..setEntry(3, 2, 0.0016)
-        ..rotateY(rotateY)
-        ..rotateZ(rotateZ)
-        ..scaleByDouble(scale, scale, 1.0, 1.0);
+      final isFocused = e.slot == activeSlot && e.deltaAbs < 0.45;
 
       return Positioned(
         key: ValueKey('wheel_dog_${e.origIdx}'),
@@ -475,9 +469,9 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
         top: centerY + y - (cardH / 2.0),
         width: cardW,
         height: cardH,
-        child: Transform(
+        child: Transform.scale(
+          scale: scale,
           alignment: Alignment.center,
-          transform: matrix,
           child: Opacity(
             opacity: opacity,
             child: GestureDetector(
@@ -503,14 +497,14 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 class _WheelEntry {
   final int slot;
   final int origIdx;
-  final double theta;
+  final double deltaAbs;
   final double sinT;
   final double cosT;
 
   const _WheelEntry({
     required this.slot,
     required this.origIdx,
-    required this.theta,
+    required this.deltaAbs,
     required this.sinT,
     required this.cosT,
   });
@@ -535,7 +529,7 @@ class _WheelOrbitPainter extends CustomPainter {
       return;
     }
     final cx = size.width / 2.0;
-    final cy = size.height - 26.0;
+    final cy = size.height - 24.0;
     final rect = Rect.fromCenter(
       center: Offset(cx, cy),
       width: radiusX * 2.0,
