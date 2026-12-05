@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'path_title_models.dart';
 
-import '../../core/widgets/k9_tactile_button.dart';
 class LoggedEventsSection extends StatelessWidget {
   final List<ShowHistoryItem> history;
   final Map<String, int> albumCounts;
