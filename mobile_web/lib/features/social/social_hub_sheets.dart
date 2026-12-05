@@ -308,7 +308,8 @@ class _SocialLinksEditorSheetState extends State<SocialLinksEditorSheet> {
 
 /// Social Post & Canva Connect Studio Modal
 class CanvaPostStudioSheet extends StatefulWidget {
-  final TitleQuestApi api;
+  final TitleQuestApi? api;
+  final String userKey;
   final String dogName;
   final String registeredName;
   final String titleCode;
@@ -319,7 +320,8 @@ class CanvaPostStudioSheet extends StatefulWidget {
 
   const CanvaPostStudioSheet({
     super.key,
-    required this.api,
+    this.api,
+    this.userKey = 'default',
     required this.dogName,
     required this.registeredName,
     required this.titleCode,
@@ -338,6 +340,9 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
   final _canvaTokenCtrl = TextEditingController();
   late final TextEditingController _captionCtrl;
   bool _loadingCanva = false;
+  bool _checkingStatus = false;
+  bool _canvaConfigured = false;
+  bool _canvaConnected = false;
   bool _showAdvancedOAuth = false;
 
   @override
@@ -349,16 +354,60 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
           '🐾 ${widget.kennelName}\n\n'
           '#TitleQuest #AKCDogSports #ShowDog',
     );
+    _refreshCanvaStatus();
+  }
+
+  Future<void> _refreshCanvaStatus() async {
+    final api = widget.api ?? TitleQuestApi();
+    setState(() => _checkingStatus = true);
+    try {
+      final st = await api.fetchCanvaStatus(userKey: widget.userKey);
+      if (mounted) {
+        setState(() {
+          _canvaConfigured = st['canva_connect_configured'] == true;
+          _canvaConnected = st['connected'] == true;
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _checkingStatus = false);
+    }
+  }
+
+  Future<void> _connectCanvaAccount() async {
+    final api = widget.api ?? TitleQuestApi();
+    setState(() => _checkingStatus = true);
+    try {
+      final authData = await api.fetchCanvaAuthUrl(userKey: widget.userKey);
+      final authUrl = (authData['auth_url'] ?? '').toString();
+      if (authUrl.isNotEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Complete Canva sign-in in your browser, then tap Refresh Status.'),
+          ),
+        );
+        await launchExternalLink(context, authUrl);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Canva Connect: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingStatus = false);
+    }
   }
 
   Future<void> _launchCanvaEditor() async {
+    final api = widget.api ?? TitleQuestApi();
     setState(() => _loadingCanva = true);
     await Clipboard.setData(ClipboardData(text: _captionCtrl.text));
 
     String editUrl = 'https://www.canva.com/create/social-media-graphics/';
     String modeLabel = 'Canva Editor';
     try {
-      final res = await widget.api.createCanvaSocialPost(
+      final res = await api.createCanvaSocialPost(
         dogName: widget.dogName,
         registeredName: widget.registeredName,
         titleCode: widget.titleCode,
@@ -370,8 +419,11 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
         canvaToken: _canvaTokenCtrl.text.trim(),
       );
       editUrl = (res['canva_edit_url'] ?? editUrl).toString();
-      if (res['mode'] == 'canva_connect_api') {
-        modeLabel = 'Canva Connect Autofill Design';
+      final mode = (res['mode'] ?? '').toString();
+      if (mode == 'canva_connect_autofill') {
+        modeLabel = 'Canva Brand Template Autofill';
+      } else if (mode == 'canva_connect_design' || mode == 'canva_connect_api') {
+        modeLabel = 'Canva Connect Design';
       }
     } catch (_) {}
 
@@ -431,12 +483,65 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                 const Icon(Icons.auto_awesome, color: TitleQuestTheme.goldAccent),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: Text('Social Post & Canva Studio', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  child: Text('Title Brag & Canva Studio', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                 ),
                 IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+            // One-Tap Canva Connect OAuth Status Banner
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: _canvaConnected ? const Color(0xFFECFDF5) : const Color(0xFFF0FDFA),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _canvaConnected ? const Color(0xFF6EE7B7) : const Color(0xFF99F6E4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _canvaConnected ? Icons.verified_user : Icons.brush,
+                    color: _canvaConnected ? const Color(0xFF059669) : const Color(0xFF0D9488),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _canvaConnected
+                              ? 'Canva Account Connected'
+                              : (_canvaConfigured ? 'Connect Your Canva Account' : 'Canva Quick-Launch Ready'),
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                        Text(
+                          _canvaConnected
+                              ? 'Autofills dog & title stats straight into a new Canva design.'
+                              : 'Link Canva once to auto-create sized brag graphics in your account.',
+                          style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_canvaConnected)
+                    IconButton(
+                      tooltip: 'Refresh Canva connection status',
+                      onPressed: _checkingStatus ? null : _refreshCanvaStatus,
+                      icon: const Icon(Icons.refresh, size: 18),
+                    )
+                  else
+                    FilledButton.tonal(
+                      onPressed: _checkingStatus ? null : _connectCanvaAccount,
+                      child: Text(_checkingStatus ? '...' : 'Connect Canva'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             // Live Brag Card Graphic Preview
             Container(
               width: double.infinity,
@@ -519,27 +624,37 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            InkWell(
-              onTap: () => setState(() => _showAdvancedOAuth = !_showAdvancedOAuth),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  _showAdvancedOAuth ? '▾ Hide Canva Connect OAuth Token' : '▸ Have a Canva Connect API OAuth Token? (Optional)',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: TitleQuestTheme.royalBlue),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _showAdvancedOAuth = !_showAdvancedOAuth),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      _showAdvancedOAuth ? '▾ Hide Manual Token' : '▸ Manual Bearer Token (Optional)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: TitleQuestTheme.royalBlue),
+                    ),
+                  ),
                 ),
-              ),
+                TextButton.icon(
+                  onPressed: _checkingStatus ? null : _refreshCanvaStatus,
+                  icon: const Icon(Icons.sync, size: 15),
+                  label: const Text('Refresh Status', style: TextStyle(fontSize: 12)),
+                ),
+              ],
             ),
             if (_showAdvancedOAuth) ...[
               const SizedBox(height: 6),
               TextField(
                 controller: _canvaTokenCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Canva Connect Bearer Token (for Brand Template Autofill)',
+                  labelText: 'Canva Connect Bearer Token',
                   isDense: true,
                 ),
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../models/dog_profile.dart';
@@ -201,7 +202,7 @@ class _PathToTitleViewState extends State<PathToTitleView> {
     if (chosen == null || widget.api == null) return;
 
     final String dogId = (dog.id ?? '').toString();
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    if (context.mounted) final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
       await widget.api!.addDogGoal(dogId, chosen);
       await _syncCurrentDogData();
@@ -209,11 +210,11 @@ class _PathToTitleViewState extends State<PathToTitleView> {
         await widget.onRefreshRoster!();
       }
       setState(() => _goalFilterCode = '__ALL__');
-      messenger.showSnackBar(
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Added ${chosen['target_code']} (${chosen['target_name']}) path for ${dog.callName}!')),
-      );
+      ); }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not add goal path: $e')));
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not add goal path: $e'))); }
     }
   }
 

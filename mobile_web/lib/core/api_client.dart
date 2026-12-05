@@ -110,4 +110,25 @@ class TitleQuestApi {
       throw Exception(errorMsg ?? 'DELETE $path failed (${res.statusCode})');
     }
   }
+
+  Future<Map<String, dynamic>> fetchCanvaStatus({String userKey = 'default'}) async {
+    final uri = Uri.parse('$baseUrl/social/canva/status').replace(
+      queryParameters: {'user_key': userKey},
+    );
+    final res = await http.get(uri, headers: headers);
+    if (res.statusCode != 200) throw Exception('Failed to check Canva status');
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchCanvaAuthUrl({String userKey = 'default'}) async {
+    final uri = Uri.parse('$baseUrl/social/canva/auth-url').replace(
+      queryParameters: {'user_key': userKey},
+    );
+    final res = await http.get(uri, headers: headers);
+    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200) {
+      throw Exception((decoded['error'] ?? 'Canva Connect not configured').toString());
+    }
+    return decoded;
+  }
 }

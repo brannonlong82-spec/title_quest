@@ -1,3 +1,5 @@
+import 'package:lucide_icons/lucide_icons.dart';
+import '../../core/widgets/k9_icon_badges.dart';
 import '../health/health_records_tab.dart';
 import '../health/heat_tracker_sheet.dart';
 import 'dart:convert';
@@ -557,12 +559,12 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           ),
           IconButton(
             tooltip: 'Import from AKC, OFA, K9-Data, Web or File',
-            icon: const Icon(Icons.cloud_download_outlined),
+            icon: const Icon(LucideIcons.downloadCloud),
             onPressed: _openRegistryImporter,
           ),
           IconButton(
             tooltip: 'Scan AKC Certificate / Score Sheet (OCR)',
-            icon: const Icon(Icons.document_scanner_outlined),
+            icon: const Icon(LucideIcons.scanLine),
             onPressed: _openOcrScanner,
           ),
           IconButton(
@@ -693,11 +695,31 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.pets), label: 'My Team'),
-          NavigationDestination(icon: Icon(Icons.emoji_events), label: 'Path to Title'),
-          NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Trials'),
-          NavigationDestination(icon: Icon(Icons.health_and_safety_outlined), selectedIcon: Icon(Icons.health_and_safety), label: 'Health'),
-          NavigationDestination(icon: Icon(Icons.house_siding), label: 'Kennel'),
+          NavigationDestination(
+            icon: K9NavIcon(icon: LucideIcons.dog),
+            selectedIcon: K9NavIcon(icon: LucideIcons.dog, selected: true),
+            label: 'My Team',
+          ),
+          NavigationDestination(
+            icon: K9NavIcon(icon: LucideIcons.trophy),
+            selectedIcon: K9NavIcon(icon: LucideIcons.trophy, selected: true),
+            label: 'Path to Title',
+          ),
+          NavigationDestination(
+            icon: K9NavIcon(icon: LucideIcons.calendarDays),
+            selectedIcon: K9NavIcon(icon: LucideIcons.calendarDays, selected: true),
+            label: 'Trials',
+          ),
+          NavigationDestination(
+            icon: K9NavIcon(icon: LucideIcons.heartPulse),
+            selectedIcon: K9NavIcon(icon: LucideIcons.heartPulse, selected: true),
+            label: 'Health',
+          ),
+          NavigationDestination(
+            icon: K9NavIcon(icon: LucideIcons.award),
+            selectedIcon: K9NavIcon(icon: LucideIcons.award, selected: true),
+            label: 'Kennel',
+          ),
         ],
       ),
     );
