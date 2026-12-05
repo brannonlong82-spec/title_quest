@@ -999,11 +999,12 @@ class MyTeamView extends StatelessWidget {
                             ),
                           ),
                           K9TactileButton(
-                            label: '+ Log',
-                            variant: K9TactileVariant.gold,
-                            compact: true,
-                            onPressed: () => onQuickLogDog(origIdx),
-                          ),
+  label: 'Log',
+  icon: Icons.add,
+  variant: K9TactileVariant.gold,
+  compact: true,
+  onPressed: () => onQuickLogDog(origIdx),
+),
                           InkWell(
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => onEditDog(d),
