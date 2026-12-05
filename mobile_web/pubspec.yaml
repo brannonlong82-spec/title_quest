@@ -48,9 +48,9 @@ dependencies:
   geolocator: ^14.0.1
   google_fonts: ^8.2.1
   flutter_animate: ^4.5.2
-  lucide_icons: ^0.257.0
   pdf: ^3.13.1
   printing: ^5.15.1
+  lucide_icons_flutter: ^4.0.5
 
 dev_dependencies:
   flutter_test:

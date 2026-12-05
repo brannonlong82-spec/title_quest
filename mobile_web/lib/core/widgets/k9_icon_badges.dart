@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// High-impact gradient icon badge tailored to canine sports, health, and titles.
 class K9SportIconBadge extends StatelessWidget {

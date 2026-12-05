@@ -1,5 +1,5 @@
 import '../../core/utils/k9_haptics.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/widgets/k9_icon_badges.dart';
 import '../health/health_records_tab.dart';
 import '../health/heat_tracker_sheet.dart';
