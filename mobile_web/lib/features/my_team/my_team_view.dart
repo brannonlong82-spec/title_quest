@@ -39,12 +39,33 @@ class MyTeamView extends StatelessWidget {
     this.onOpenHeatTracker,
   });
 
-  String _formatDobAndLifeStage(String rawDob) {
+  String _formatDobAndLifeStage(String rawDob, {bool estimated = false}) {
     final clean = rawDob.trim();
     final parsed = clean.isNotEmpty ? DateTime.tryParse(clean) : null;
     if (parsed == null) {
       return clean.isNotEmpty ? 'DOB: $clean' : 'DOB: Not set';
     }
+    final now = DateTime.now();
+    int months = (now.year - parsed.year) * 12 + (now.month - parsed.month);
+    if (now.day < parsed.day) months -= 1;
+    if (months < 0) months = 0;
+    final double years = months / 12.0;
+
+    String stage;
+    if (months <= 12) {
+      stage = 'Puppy';
+    } else if (years < 8.0) {
+      stage = 'Adult';
+    } else {
+      stage = 'Senior';
+    }
+
+    final mm = parsed.month.toString().padLeft(2, '0');
+    final dd = parsed.day.toString().padLeft(2, '0');
+    final prefix = estimated ? '~' : '';
+    final estTag = estimated ? ' (Est.)' : '';
+    return 'DOB: $prefix${parsed.year}-$mm-$dd$estTag \u2022 $stage';
+  }
     final now = DateTime.now();
     int months = (now.year - parsed.year) * 12 + (now.month - parsed.month);
     if (now.day < parsed.day) months -= 1;

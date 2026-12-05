@@ -42,6 +42,7 @@ class DogProfile {
   final String ofaUrl;
   final String breed;
   final String dateOfBirth;
+  final bool dobEstimated;
   final String sex;
   final String jumpHeight;
   final String activeSport;
@@ -66,6 +67,7 @@ class DogProfile {
     this.ofaUrl = '',
     required this.breed,
     this.dateOfBirth = '',
+    this.dobEstimated = false,
     required this.sex,
     this.jumpHeight = '20"',
     required this.activeSport,
@@ -127,6 +129,7 @@ class DogProfile {
       ofaUrl: (j['ofa_url'] ?? '').toString(),
       breed: (j['breed'] ?? 'All-American Dog').toString(),
       dateOfBirth: (j['date_of_birth'] ?? j['dateOfBirth'] ?? '').toString(),
+      dobEstimated: j['dob_estimated'] == true || j['dobEstimated'] == true,
       sex: (j['sex'] ?? 'F').toString(),
       jumpHeight: (j['jump_height'] ?? '').toString().isNotEmpty ? j['jump_height'].toString() : '20"',
       activeSport: activeSp,
@@ -153,6 +156,7 @@ class DogProfile {
         'ofa_url': ofaUrl,
         'breed': breed,
         'date_of_birth': dateOfBirth,
+        'dob_estimated': dobEstimated,
         'sex': sex,
         'jump_height': jumpHeight,
         'active_sport': activeSport,
