@@ -133,6 +133,42 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     super.dispose();
   }
 
+  Widget _buildSideSpinButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    required double size,
+  }) {
+    final enabled = onPressed != null;
+    return Material(
+      color: enabled ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: enabled ? const Color(0xFFD97706) : Colors.transparent,
+          width: 2.0,
+        ),
+      ),
+      elevation: enabled ? 5 : 0,
+      shadowColor: Colors.black38,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: size * 0.58,
+              color: enabled ? Colors.white : const Color(0xFF94A3B8),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredOriginalIndices;
@@ -142,13 +178,18 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;
-        final isCompact = maxW < 480;
+        final isCompact = maxW < 520;
 
         // Exact 2.5 : 3.5 baseball trading-card ratio (5 : 7 = 0.7143)
-        final double cardW = isCompact ? 220.0 : 255.0;
+        final double cardW = isCompact ? 216.0 : 255.0;
         final double cardH = cardW * (3.5 / 2.5);
         final double stageH = cardH + 42.0;
-        final double radiusX = (maxW * (isCompact ? 0.30 : 0.34)).clamp(105.0, 330.0);
+
+        final double sideBtnSize = isCompact ? 44.0 : 52.0;
+        final double sidePad = isCompact ? 6.0 : 16.0;
+        // Keep orbit radius comfortably inside the left/right spin buttons
+        final double maxSafeRadiusX = ((maxW / 2.0) - sideBtnSize - sidePad - (cardW * 0.28)).clamp(82.0, 310.0);
+        final double radiusX = math.min(maxW * (isCompact ? 0.27 : 0.31), maxSafeRadiusX).clamp(82.0, 310.0);
         final double radiusY = isCompact ? 16.0 : 22.0;
 
         return Column(
@@ -229,7 +270,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                 ),
               )
             else ...[
-              // 2. Face-Forward Circular Orbit Wheel (Active = 100%, Inactive = 75%)
+              // 2. Face-Forward Circular Orbit Wheel with Side-Mounted Spin Left / Spin Right Buttons
               Listener(
                 onPointerSignal: (event) {
                   if (event is PointerScrollEvent && count > 1) {
@@ -291,6 +332,30 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                           radiusX: radiusX,
                           radiusY: radiusY,
                         ),
+
+                        // Left Side Spin Button
+                        Positioned(
+                          left: sidePad,
+                          top: (stageH - sideBtnSize) / 2.0,
+                          child: _buildSideSpinButton(
+                            icon: Icons.chevron_left_rounded,
+                            tooltip: 'Spin Wheel Left (Previous Dog)',
+                            onPressed: count <= 1 ? null : () => _stepBy(-1),
+                            size: sideBtnSize,
+                          ),
+                        ),
+
+                        // Right Side Spin Button
+                        Positioned(
+                          right: sidePad,
+                          top: (stageH - sideBtnSize) / 2.0,
+                          child: _buildSideSpinButton(
+                            icon: Icons.chevron_right_rounded,
+                            tooltip: 'Spin Wheel Right (Next Dog)',
+                            onPressed: count <= 1 ? null : () => _stepBy(1),
+                            size: sideBtnSize,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -299,98 +364,79 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
               const SizedBox(height: 6),
 
-              // 3. Endless Circular Wheel Controls (<  Orbit Selector  >)
+              // 3. Centered Mini-Avatar Orbit Selector Strip
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton.filledTonal(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Spin Wheel Left',
-                      onPressed: count <= 1 ? null : () => _stepBy(-1),
-                      icon: const Icon(Icons.rotate_left, size: 20),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(count, (slot) {
-                            final d = widget.dogs[filtered[slot]];
-                            final selected = slot == activeSlot;
-                            final initial = d.callName.isNotEmpty
-                                ? d.callName[0].toUpperCase()
-                                : '?';
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(20),
-                                onTap: () => _spinShortestToSlot(slot),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: selected ? 10 : 5,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? const Color(0xFF1E3A8A)
-                                        : const Color(0xFFE2E8F0),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: selected
-                                          ? const Color(0xFFD97706)
-                                          : Colors.transparent,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 9.5,
-                                        backgroundColor: selected
-                                            ? const Color(0xFFD97706)
-                                            : const Color(0xFF64748B),
-                                        child: Text(
-                                          initial,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      if (selected) ...[
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          '${d.callName} (${slot + 1}/$count)',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                child: Center(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(count, (slot) {
+                        final d = widget.dogs[filtered[slot]];
+                        final selected = slot == activeSlot;
+                        final initial = d.callName.isNotEmpty
+                            ? d.callName[0].toUpperCase()
+                            : '?';
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => _spinShortestToSlot(slot),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: selected ? 10 : 5,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFF1E3A8A)
+                                    : const Color(0xFFE2E8F0),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: selected
+                                      ? const Color(0xFFD97706)
+                                      : Colors.transparent,
+                                  width: 1.5,
                                 ),
                               ),
-                            );
-                          }),
-                        ),
-                      ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 9.5,
+                                    backgroundColor: selected
+                                        ? const Color(0xFFD97706)
+                                        : const Color(0xFF64748B),
+                                    child: Text(
+                                      initial,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  if (selected) ...[
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '${d.callName} (${slot + 1}/$count)',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: 'Spin Wheel Right',
-                      onPressed: count <= 1 ? null : () => _stepBy(1),
-                      icon: const Icon(Icons.rotate_right, size: 20),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -454,7 +500,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       final x = count == 1 ? 0.0 : e.sinT * radiusX;
       final y = count == 1 ? 0.0 : (e.cosT * radiusY) - 4.0;
 
-      // Active card = 1.0 (100%); all inactive cards = 0.75 (3/4 size), smoothly interpolating within 1 slot of center
+      // Active card = 1.0 (100%); background cards = 0.50 (1/2 size)
       final double focusFactor = count == 1 ? 1.0 : (1.0 - e.deltaAbs).clamp(0.0, 1.0);
       final double scale = 0.50 + (0.50 * Curves.easeOutCubic.transform(focusFactor));
       final double opacity = count == 1
