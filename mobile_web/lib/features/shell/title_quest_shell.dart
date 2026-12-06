@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
 import '../import/registry_importer_sheet.dart';
+import '../import/unified_intake_sheet.dart';
 import '../../models/dog_profile.dart';
 import '../auth/auth_screen.dart';
 import '../kennel/kennel_view.dart';
@@ -355,37 +356,44 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         currentTier: _currentTier,
         onApplyScannedDog: (parsed) async {
           if (_dogs.length >= _maxDogs) {
-            _openSubscriptionSheet(
-        );
+            _openSubscriptionSheet();
             return;
           }
           final messenger = ScaffoldMessenger.of(context);
-          final callName = (parsed['call_name_hint'] ?? '').toString().isNotEmpty
-              ? parsed['call_name_hint'].toString()
-              : 'Maverick';
-          final regName = (parsed['registered_name'] ?? '').toString().isNotEmpty
-              ? parsed['registered_name'].toString()
-              : '$callName (AKC Verified)';
-          final breed = (parsed['breed'] ?? '').toString().isNotEmpty
-              ? parsed['breed'].toString()
-              : 'Australian Shepherd';
-          final sex = (parsed['sex'] ?? 'F').toString();
-          final sport = (parsed['sport'] ?? 'conformation').toString();
-          final targetCode = (parsed['title_code'] ?? 'CH').toString();
+          final rawCall = (parsed['call_name_hint'] ?? parsed['call_name'] ?? '').toString().trim();
+          final regName = (parsed['registered_name'] ?? '').toString().trim();
+          final callName = rawCall.isNotEmpty
+              ? rawCall
+              : (regName.isNotEmpty ? regName.split(RegExp(r'\s+')).last : 'New Dog');
+          final displayRegName = regName.isNotEmpty ? regName : callName;
+          final breed = (parsed['breed'] ?? '').toString().trim().isNotEmpty
+              ? (parsed['breed'] ?? '').toString().trim()
+              : 'All-American Dog';
+          final rawSex = (parsed['sex'] ?? 'F').toString().trim().toUpperCase();
+          final sex = rawSex.startsWith('M') ? 'M' : 'F';
+          final dob = (parsed['date_of_birth'] ?? '').toString().trim();
+          final sport = (parsed['sport'] ?? 'conformation').toString().trim();
+          final targetCode = (parsed['title_code'] ?? 'CH').toString().trim();
+          final sourceRef = (parsed['source_reference'] ?? parsed['imported_file_name'] ?? '').toString().trim();
+          final sourceSys = (parsed['source_system'] ?? 'ocr_certificate').toString().trim();
 
           await _api.createDog({
             'call_name': callName,
-            'registered_name': regName,
+            'registered_name': displayRegName,
             'breed': breed,
             'sex': sex,
-            'akc_number': (parsed['akc_number'] ?? '').toString(),
+            if (dob.isNotEmpty) 'date_of_birth': dob,
+            'akc_number': (parsed['akc_number'] ?? '').toString().trim(),
             'active_sport': sport,
             'target_code': targetCode,
             'target_name': targetCode == 'CH' ? 'Champion' : targetCode,
             'required_count': sport == 'conformation' ? 15 : 3,
+            'source_system': sourceSys,
+            'source_reference': sourceRef,
+            'imported_at': DateTime.now().toUtc().toIso8601String(),
           });
           await _loadRosterFromSupabase();
-          messenger.showSnackBar(SnackBar(content: Text('OCR Saved $callName to Supabase!')));
+          messenger.showSnackBar(SnackBar(content: Text('Saved $callName to Supabase!')));
         },
         onApplyScannedResult: (parsed) async {
           final messenger = ScaffoldMessenger.of(context);
@@ -512,6 +520,22 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
+    void _openUnifiedIntakeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => UnifiedIntakeSheet(
+        onPickFileOrScan: _openOcrScanner,
+        onOpenRegistryImport: _openRegistryImporter,
+        onAddDogManually: _openAddDogSheet,
+        onQuickLogRun: _openQuickLogSheet,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_checkingSession) {
@@ -563,9 +587,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             onPressed: _openRegistryImporter,
           ),
           IconButton(
-            tooltip: 'Scan AKC Certificate / Score Sheet (OCR)',
+            tooltip: 'Scan, Import File or Add Dog',
             icon: const Icon(LucideIcons.scanLine),
-            onPressed: _openOcrScanner,
+            onPressed: _openUnifiedIntakeSheet,
           ),
           IconButton(
             tooltip: 'Outdoor High-Contrast Mode',

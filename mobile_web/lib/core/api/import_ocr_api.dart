@@ -52,14 +52,18 @@ extension ImportOcrApi on TitleQuestApi {
     required String userKey,
     required String tier,
     required String rawText,
+    String? imageBase64,
+    String? mimeType,
   }) async {
     final res = await http.post(
-      Uri.parse('${TitleQuestApi.baseUrl}/ocr/scan'),
+      Uri.parse('{TitleQuestApi.baseUrl}/ocr/scan'),
       headers: headers,
       body: jsonEncode({
         'user_key': userKey,
         'tier': tier,
         'raw_text': rawText,
+        if (imageBase64 != null && imageBase64.isNotEmpty) 'image_base64': imageBase64,
+        if (mimeType != null && mimeType.isNotEmpty) 'mime_type': mimeType,
       }),
     );
     final data = jsonDecode(res.body) as Map<String, dynamic>;
