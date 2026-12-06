@@ -98,6 +98,9 @@ if idx := strings.Index(cleanB64, ","); idx != -1 && strings.Contains(cleanB64[:
 cleanB64 = cleanB64[idx+1:]
 }
 
+log.Printf("[OCR_SCAN] user=%s tier=%s mime=%s rawTextLen=%d b64Len=%d geminiKeySet=%t",
+req.UserKey, req.Tier, req.MimeType, len(strings.TrimSpace(req.RawText)), len(cleanB64), strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "")
+
 if cleanB64 != "" {
 mime := strings.TrimSpace(req.MimeType)
 if mime == "" {
@@ -148,6 +151,9 @@ if visionData.Score > 0 {
 parsedMap["score"] = visionData.Score
 }
 }
+
+log.Printf("[OCR_SCAN_DONE] extractedTextLen=%d visionWarning=%q regName=%q akcNum=%q breed=%q sex=%q dob=%q",
+len(combinedText), visionWarning, parsedMap["registered_name"], parsedMap["akc_number"], parsedMap["breed"], parsedMap["sex"], parsedMap["date_of_birth"])
 
 resp := map[string]any{
 "parsed":         parsedMap,

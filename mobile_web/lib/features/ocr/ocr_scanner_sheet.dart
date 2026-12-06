@@ -268,6 +268,7 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
         if (input.isNotEmpty) input,
       ].join('\n');
 
+      debugPrint('[OCR_CLIENT] sending mode= file= mime= rawLen= b64Len=');
       final res = await widget.api.submitOcrScan(
         userKey: widget.userKey,
         tier: widget.currentTier,
@@ -276,6 +277,7 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
 
       final Map<String, dynamic> parsed =
           (res['parsed'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+      debugPrint('[OCR_CLIENT] response keys= extractedLen= warning= parsed=');
       final extractedText = (res['extracted_text'] ?? '').toString().trim();
       if (extractedText.isNotEmpty && _textCtrl.text.trim().isEmpty) {
         _textCtrl.text = extractedText;
