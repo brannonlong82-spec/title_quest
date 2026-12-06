@@ -1,26 +1,24 @@
-import '../../core/utils/k9_haptics.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../health/health_records_tab.dart';
-import '../health/heat_tracker_sheet.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
-import '../import/registry_importer_sheet.dart';
-import '../import/unified_intake_sheet.dart';
+import '../../core/utils/k9_haptics.dart';
 import '../../models/dog_profile.dart';
 import '../auth/auth_screen.dart';
+import '../health/health_records_tab.dart';
+import '../health/heat_tracker_sheet.dart';
+import '../history/dog_change_history_sheet.dart';
+import '../import/add_new_data_sheet.dart';
+import '../import/import_conflict_helper.dart';
+import '../import/registry_importer_sheet.dart';
 import '../kennel/kennel_view.dart';
 import '../logs/center_action_menu.dart';
 import '../my_team/dog_form_sheet.dart';
-import '../history/dog_change_history_sheet.dart';
-import '../import/import_conflict_helper.dart';
 import '../my_team/my_team_view.dart';
-import '../ocr/ocr_scanner_sheet.dart';
 import '../path_title/path_to_title_view.dart';
-import 'quick_log_sheet.dart';
 import '../subscription/subscription_sheet.dart';
 import '../trials/trials_view.dart';
+import 'quick_log_sheet.dart';
 
 class TitleQuestShell extends StatefulWidget {
   final bool outdoorMode;
@@ -31,7 +29,6 @@ class TitleQuestShell extends StatefulWidget {
     required this.outdoorMode,
     required this.onToggleOutdoorMode,
   });
-
 
   @override
   State<TitleQuestShell> createState() => _TitleQuestShellState();
@@ -124,7 +121,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       final rawDogs = (data['dogs'] as List<dynamic>? ?? []);
       final rawLogsMap = (data['logs_by_dog'] as Map<String, dynamic>? ?? {});
 
-            final loadedDogs = rawDogs.map((d) => DogProfile.fromJson(d as JsonObj)).toList();
+      final loadedDogs = rawDogs.map((d) => DogProfile.fromJson(d as JsonObj)).toList();
       try {
         final extrasMap = await _api.fetchAllDogExtras();
         for (final dog in loadedDogs) {
@@ -141,8 +138,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           }
         }
       } catch (_) {}
-      final loadedHistory = <String, List<ShowHistoryItem>>{};
 
+      final loadedHistory = <String, List<ShowHistoryItem>>{};
       rawLogsMap.forEach((dogId, listDyn) {
         final items = (listDyn as List<dynamic>).map((raw) {
           final j = raw as JsonObj;
@@ -154,14 +151,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
 
           String badge = outcome;
           if (sport == 'conformation') {
-            badge = isMajor ? 'WB • $pts-Pt MAJOR' : 'WB • $pts Pt(s)';
+            badge = isMajor ? 'WB \u2022 $pts-Pt MAJOR' : 'WB \u2022 $pts Pt(s)';
           } else if (outcome == 'Q') {
-            badge = score > 0 ? 'Q • ${score.toStringAsFixed(1)}' : 'Q • Qualifying Leg';
+            badge = score > 0 ? 'Q \u2022 ${score.toStringAsFixed(1)}' : 'Q \u2022 Qualifying Leg';
           }
 
           return ShowHistoryItem(
-              id: (j['id'] ?? '').toString(),
-              sport: (j['sport'] ?? '').toString(),
+            id: (j['id'] ?? '').toString(),
+            sport: sport,
             eventName: (j['event_name'] ?? 'AKC Event').toString(),
             dateLabel: (j['event_date'] ?? '').toString(),
             className: (j['class_name'] ?? '').toString(),
@@ -180,7 +177,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           if (_selectedDogIdx >= _dogs.length) {
             _selectedDogIdx = _dogs.isEmpty ? 0 : _dogs.length - 1;
           }
-          _apiStatus = 'Synced with Supabase • ${_dogs.length} Dog(s)';
+          _apiStatus = 'Synced with Supabase \u2022 ${_dogs.length} Dog(s)';
         });
         if (_dogs.isNotEmpty) {
           _loadRoadmapForSelectedDog();
@@ -199,13 +196,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     try {
       final data = await _api.fetchRoadmap(_dogs[_selectedDogIdx].targetCode);
       if (mounted) setState(() => _activeRoadmap = data);
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       if (mounted) setState(() => _loadingRoadmap = false);
     }
   }
 
   void _openSubscriptionSheet() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -223,10 +221,10 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           await prefs.setString('tq_user_json', jsonEncode(updatedUser));
           if (mounted) {
             setState(() => _currentUser = updatedUser);
-            messenger.showSnackBar(
-              SnackBar(content: Text('Subscription updated to ${newTier.toUpperCase()}!')),
-            );
           }
+          messenger.showSnackBar(
+            SnackBar(content: Text('Subscription updated to ${newTier.toUpperCase()}!')),
+          );
         },
       ),
     );
@@ -240,12 +238,11 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           action: SnackBarAction(label: 'Upgrade', onPressed: _openSubscriptionSheet),
         ),
       );
-      _openSubscriptionSheet(
-        );
+      _openSubscriptionSheet();
       return;
     }
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -254,7 +251,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       builder: (_) => DogFormSheet(
         onSave: (payload) async {
           final messenger = ScaffoldMessenger.of(context);
-                    final created = await _api.createDog(payload);
+          final created = await _api.createDog(payload);
           final createdId = (created['id'] ?? '').toString();
           if (createdId.isNotEmpty) {
             try {
@@ -274,7 +271,6 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
-
   void _openChangeHistorySheet(String dogId, String dogName) {
     showModalBottomSheet<void>(
       context: context,
@@ -289,8 +285,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       ),
     );
   }
+
   void _openEditDogSheet(DogProfile dog) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -301,7 +298,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         onOpenHistory: () => _openChangeHistorySheet(dog.id, dog.callName),
         onSave: (payload) async {
           final messenger = ScaffoldMessenger.of(context);
-                    await _api.updateDog(dog.id, payload);
+          await _api.updateDog(dog.id, payload);
           try {
             await _api.updateDogExtras(dog.id, {
               'profile_photo_url': payload['profile_photo_url'] ?? '',
@@ -333,7 +330,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     String? prefillClass,
   ]) {
     if (_dogs.isEmpty) {
-      _openAddDogSheet();
+      _openAddNewDataSheet();
       return;
     }
     final int initialIdx = (dogIndex ?? _selectedDogIdx).clamp(0, _dogs.length - 1);
@@ -362,120 +359,162 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
-  void _openOcrScanner() {
-    showModalBottomSheet(
+  void _openAddNewDataSheet() {
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => OcrScannerSheet(api: _api, 
+      builder: (_) => AddNewDataSheet(
+        api: _api,
+        dogs: _dogs,
         userKey: (_currentUser?['email'] ?? 'default-user').toString(),
         currentTier: _currentTier,
-        onApplyScannedDog: (parsed) async {
-          if (_dogs.length >= _maxDogs) {
-            _openSubscriptionSheet();
-            return;
-          }
+        onOpenRegistryImport: _openRegistryImporter,
+        onSaveData: (payload, targetDogId) async {
           final messenger = ScaffoldMessenger.of(context);
-          final rawCall = (parsed['call_name_hint'] ?? parsed['call_name'] ?? '').toString().trim();
-          final regName = (parsed['registered_name'] ?? '').toString().trim();
-          final callName = rawCall.isNotEmpty
-              ? rawCall
-              : (regName.isNotEmpty ? regName.split(RegExp(r'\s+')).last : 'New Dog');
-          final displayRegName = regName.isNotEmpty ? regName : callName;
-          final breed = (parsed['breed'] ?? '').toString().trim().isNotEmpty
-              ? (parsed['breed'] ?? '').toString().trim()
-              : 'All-American Dog';
-          final rawSex = (parsed['sex'] ?? 'F').toString().trim().toUpperCase();
-          final sex = rawSex.startsWith('M') ? 'M' : 'F';
-          final dob = (parsed['date_of_birth'] ?? '').toString().trim();
-          final sport = (parsed['sport'] ?? 'conformation').toString().trim();
-          final targetCode = (parsed['title_code'] ?? 'CH').toString().trim();
-          final sourceRef = (parsed['source_reference'] ?? parsed['imported_file_name'] ?? '').toString().trim();
-          final sourceSys = (parsed['source_system'] ?? 'ocr_certificate').toString().trim();
+          String? savedDogId = targetDogId;
 
-          await _api.createDog({
-            'call_name': callName,
-            'registered_name': displayRegName,
-            'breed': breed,
-            'sex': sex,
-            if (dob.isNotEmpty) 'date_of_birth': dob,
-            'akc_number': (parsed['akc_number'] ?? '').toString().trim(),
-            'active_sport': sport,
-            'target_code': targetCode,
-            'target_name': targetCode == 'CH' ? 'Champion' : targetCode,
-            'required_count': sport == 'conformation' ? 15 : 3,
-            'source_system': sourceSys,
-            'source_reference': sourceRef,
-            'imported_at': DateTime.now().toUtc().toIso8601String(),
-          });
-          await _loadRosterFromSupabase();
-          messenger.showSnackBar(SnackBar(content: Text('Saved $callName to Supabase!')));
-        },
-        onApplyScannedResult: (parsed) async {
-          final messenger = ScaffoldMessenger.of(context);
-          if (_dogs.isEmpty) {
-            messenger.showSnackBar(
-              const SnackBar(content: Text('Add a dog first before applying a scanned result.')),
-            );
-            return;
+          if (savedDogId == null || savedDogId.isEmpty) {
+            if (_dogs.length >= _maxDogs) {
+              _openSubscriptionSheet();
+              return;
+            }
+            final regName = (payload['registered_name'] ?? '').toString().trim();
+            final callName = (payload['call_name'] ?? '').toString().trim().isNotEmpty
+                ? (payload['call_name'] ?? '').toString().trim()
+                : (regName.isNotEmpty ? regName.split(RegExp(r'\s+')).last : 'New Dog');
+            final dob = (payload['date_of_birth'] ?? '').toString().trim();
+
+            final created = await _api.createDog(<String, dynamic>{
+              'call_name': callName,
+              'registered_name': regName.isNotEmpty ? regName : callName,
+              'breed': (payload['breed'] ?? '').toString().trim().isNotEmpty
+                  ? (payload['breed'] ?? '').toString().trim()
+                  : 'All-American Dog',
+              'sex': (payload['sex'] ?? 'F').toString().trim(),
+              if (dob.isNotEmpty) 'date_of_birth': dob,
+              'akc_number': (payload['akc_number'] ?? '').toString().trim(),
+              'microchip_number': (payload['microchip_number'] ?? '').toString().trim(),
+              'sire_name': (payload['sire_name'] ?? '').toString().trim(),
+              'dam_name': (payload['dam_name'] ?? '').toString().trim(),
+              'breeder_name': (payload['breeder_name'] ?? '').toString().trim(),
+              'active_sport': 'conformation',
+              'target_code': 'CH',
+              'target_name': 'Champion',
+              'required_count': 15,
+              'source_system': payload['source_system'] ?? 'manual',
+              'source_reference': payload['source_reference'] ?? '',
+              'imported_at': payload['imported_at'],
+            });
+            savedDogId = (created['id'] ?? '').toString();
+          } else {
+            final idx = _dogs.indexWhere((d) => d.id == savedDogId);
+            final baseMap = idx >= 0 ? _dogs[idx].toJson() : <String, dynamic>{};
+            final merged = <String, dynamic>{...baseMap};
+            payload.forEach((k, v) {
+              if (v != null && v.toString().trim().isNotEmpty) {
+                merged[k] = v;
+              }
+            });
+            await _api.updateDog(savedDogId, merged);
           }
-          final sport = (parsed['sport'] ?? 'conformation').toString();
-          final dogIdx = _dogs.indexWhere((d) => d.activeSport == sport);
-          final dog = _dogs[dogIdx >= 0 ? dogIdx : 0];
-          final defeated = (parsed['dogs_defeated'] as num?)?.toInt() ?? 0;
-          final pts = sport == 'conformation' ? (defeated >= 11 ? 3 : 2) : 0;
 
-          await _api.createShowLog({
-            'dog_id': dog.id,
-            'event_name': (parsed['event_name'] ?? 'Scanned AKC Event').toString(),
-            'sport': sport,
-            'class_name': (parsed['class_name'] ?? 'Regular Class').toString(),
-            'outcome': sport == 'conformation' ? 'winners' : 'q',
-            'score': (parsed['score'] as num?)?.toDouble() ?? 0.0,
-            'points_earned': pts,
-            'is_major': pts >= 3,
-            'judge_name': (parsed['judge_name'] ?? 'R. Vance').toString(),
-          });
+          if (savedDogId.isNotEmpty) {
+            final healthTitle = (payload['health_title'] ?? '').toString().trim();
+            if (healthTitle.isNotEmpty) {
+              await _api.createHealthRecord(<String, dynamic>{
+                'dog_id': savedDogId,
+                'record_type': 'ofa_clearance',
+                'title': healthTitle,
+                'result_or_status': (payload['health_result'] ?? '').toString().trim(),
+                'cert_number': (payload['health_registry_number'] ?? '').toString().trim(),
+                'administered_date': DateTime.now().toIso8601String().substring(0, 10),
+                'notes': (payload['progesterone_notes'] ?? payload['notes'] ?? '').toString().trim(),
+              });
+            }
+
+            final eventName = (payload['event_name'] ?? '').toString().trim();
+            if (eventName.isNotEmpty) {
+              final parsedPts = int.tryParse((payload['points_or_legs'] ?? '').toString().trim()) ?? 0;
+              await _api.createShowLog(<String, dynamic>{
+                'dog_id': savedDogId,
+                'event_name': eventName,
+                'sport': 'conformation',
+                'class_name': (payload['class_name'] ?? 'Regular Class').toString().trim(),
+                'outcome': 'winners',
+                'points_earned': parsedPts,
+                'is_major': parsedPts >= 3,
+                'judge_name': (payload['judge_name'] ?? 'AKC Judge').toString().trim(),
+                'notes': (payload['notes'] ?? '').toString().trim(),
+              });
+            }
+          }
+
           await _loadRosterFromSupabase();
-          messenger.showSnackBar(SnackBar(content: Text('OCR Result Saved for ${dog.callName}!')));
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Saved new data & logged changes!')),
+          );
         },
       ),
     );
   }
 
-    void _openRegistryImporter() {
-    showModalBottomSheet(
+  void _openRegistryImporter() {
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => RegistryImporterSheet(api: _api, 
+      builder: (_) => RegistryImporterSheet(
+        api: _api,
         existingDogs: _dogs,
         onImportConfirmed: (payload, targetDogId) async {
+          final messenger = ScaffoldMessenger.of(context);
           final healthItems = (payload['health_records'] as List<dynamic>?) ?? [];
           final sourceSys = (payload['source_system'] ?? 'akc_org').toString();
           final sourceRef = (payload['source_reference'] ?? '').toString();
           final importedAt = (payload['imported_at'] ?? DateTime.now().toUtc().toIso8601String()).toString();
 
+          JsonObj finalPayload = JsonObj.from(payload);
           String? resolvedDogId = targetDogId;
-          if (resolvedDogId == null || resolvedDogId.isEmpty) {
-            final regName = (payload['registered_name'] ?? '').toString();
-            final callName = (payload['call_name'] ?? '').toString().isNotEmpty
-                ? payload['call_name'].toString()
+
+          if (resolvedDogId != null && resolvedDogId.isNotEmpty) {
+            final existingIdx = _dogs.indexWhere((d) => d.id == resolvedDogId);
+            if (existingIdx >= 0) {
+              final existingDog = _dogs[existingIdx];
+              final resolved = await applyImportWithConflictCheck(
+                context: context,
+                dogName: existingDog.callName,
+                existingDog: existingDog.toJson(),
+                incomingFields: Map<String, dynamic>.from(payload),
+                existingSource: 'Current Profile',
+                incomingSource: sourceRef.isNotEmpty ? sourceRef : sourceSys,
+              );
+              finalPayload = JsonObj.from(resolved);
+              final mergedUpdate = <String, dynamic>{
+                ...existingDog.toJson(),
+                ...finalPayload,
+              };
+              await _api.updateDog(resolvedDogId, mergedUpdate);
+            }
+          } else {
+            final regName = (finalPayload['registered_name'] ?? '').toString();
+            final callName = (finalPayload['call_name'] ?? '').toString().isNotEmpty
+                ? finalPayload['call_name'].toString()
                 : (regName.isNotEmpty ? regName.split(' ').last : 'Imported Dog');
             final created = await _api.createDog({
               'call_name': callName,
               'registered_name': regName.isNotEmpty ? regName : callName,
-              'akc_number': (payload['akc_number'] ?? '').toString(),
-              'microchip_number': (payload['microchip'] ?? '').toString(),
-              'breed': (payload['breed'] ?? 'Australian Shepherd').toString(),
-              'sex': (payload['sex'] ?? 'F').toString(),
-              'sire_name': (payload['sire_name'] ?? '').toString(),
-              'dam_name': (payload['dam_name'] ?? '').toString(),
-              'ofa_url': (payload['ofa_url'] ?? '').toString(),
+              'akc_number': (finalPayload['akc_number'] ?? '').toString(),
+              'microchip_number': (finalPayload['microchip_number'] ?? finalPayload['microchip'] ?? '').toString(),
+              'breed': (finalPayload['breed'] ?? 'All-American Dog').toString(),
+              'sex': (finalPayload['sex'] ?? 'F').toString(),
+              'sire_name': (finalPayload['sire_name'] ?? '').toString(),
+              'dam_name': (finalPayload['dam_name'] ?? '').toString(),
+              'ofa_url': (finalPayload['ofa_url'] ?? '').toString(),
               'source_system': sourceSys,
               'source_reference': sourceRef,
               'imported_at': importedAt,
@@ -483,53 +522,40 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             resolvedDogId = created['id']?.toString();
           }
 
-          JsonObj finalPayload = payload;
-          final existingIdx = _dogs.indexWhere((d) => d.id == targetDogId);
-          if (existingIdx >= 0) {
-            final existingDog = _dogs[existingIdx];
-            final resolved = await applyImportWithConflictCheck(
-              context: context,
-              dogName: existingDog.callName,
-              existingDog: existingDog.toJson(),
-              incomingFields: Map<String, dynamic>.from(payload),
-              existingSource: 'Current Profile',
-              incomingSource: sourceRef.isNotEmpty ? sourceRef : sourceSys,
-            );
-            finalPayload = JsonObj.from(resolved);
-          }
           if (resolvedDogId != null && resolvedDogId.isNotEmpty) {
             for (final item in healthItems) {
-              await _api.createHealthRecord({
-                'dog_id': resolvedDogId,
-                'record_type': (item['category'] ?? 'ofa_clearance').toString(),
-                'title': (item['title'] ?? 'Health Record').toString(),
-                'result_or_status': (item['result_value'] ?? '').toString(),
-                'cert_number': (payload['chic_number'] ?? '').toString(),
-                'administered_date': (item['recorded_date'] ?? DateTime.now().toIso8601String().substring(0, 10)).toString(),
-                'notes': 'Imported from $sourceSys ($sourceRef) at $importedAt',
-              });
+              if (item is Map) {
+                await _api.createHealthRecord({
+                  'dog_id': resolvedDogId,
+                  'record_type': (item['category'] ?? 'ofa_clearance').toString(),
+                  'title': (item['title'] ?? 'Health Record').toString(),
+                  'result_or_status': (item['result_value'] ?? '').toString(),
+                  'cert_number': (finalPayload['chic_number'] ?? '').toString(),
+                  'administered_date': (item['recorded_date'] ?? DateTime.now().toIso8601String().substring(0, 10)).toString(),
+                  'notes': 'Imported from $sourceSys ($sourceRef) at $importedAt',
+                });
+              }
             }
           }
 
           await _loadRosterFromSupabase();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Imported & saved with provenance from $sourceSys!')),
-            );
-          }
+          messenger.showSnackBar(
+            SnackBar(content: Text('Imported & saved with provenance from $sourceSys!')),
+          );
         },
       ),
     );
   }
 
   void _openHeatTrackerSheet([DogProfile? initialDog]) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => HeatTrackerSheet(api: _api, 
+      builder: (_) => HeatTrackerSheet(
+        api: _api,
         dogs: _dogs,
         initialDog: initialDog,
       ),
@@ -537,7 +563,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
   }
 
   void _openCenterActionMenu() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -545,25 +571,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       builder: (_) => CenterActionMenu(
         currentTier: _currentTier,
         onQuickLog: _openQuickLogSheet,
-        onScanOcr: _openOcrScanner,
+        onScanOcr: _openAddNewDataSheet,
         onAddDog: _openAddDogSheet,
         onOpenSubscription: _openSubscriptionSheet,
-      ),
-    );
-  }
-
-    void _openUnifiedIntakeSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => UnifiedIntakeSheet(
-        onPickFileOrScan: _openOcrScanner,
-        onOpenRegistryImport: _openRegistryImporter,
-        onAddDogManually: _openAddDogSheet,
-        onQuickLogRun: _openQuickLogSheet,
       ),
     );
   }
@@ -592,37 +602,6 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ActionChip(
-              avatar: Icon(
-                (_currentTier == 'gold' || _currentTier == 'beta')
-                    ? Icons.workspace_premium
-                    : (_currentTier == 'silver' ? Icons.verified : Icons.star_outline),
-                size: 16,
-              ),
-              label: Text(
-                '${_currentTier.toUpperCase()} PLAN',
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-              ),
-              onPressed: _openSubscriptionSheet,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Add New Dog',
-            icon: const Icon(Icons.add_circle_outline),
-            onPressed: _openAddDogSheet,
-          ),
-          IconButton(
-            tooltip: 'Import from AKC, OFA, K9-Data, Web or File',
-            icon: const Icon(LucideIcons.downloadCloud),
-            onPressed: _openRegistryImporter,
-          ),
-          IconButton(
-            tooltip: 'Scan, Import File or Add Dog',
-            icon: const Icon(LucideIcons.scanLine),
-            onPressed: _openUnifiedIntakeSheet,
-          ),
           IconButton(
             tooltip: 'Outdoor High-Contrast Mode',
             icon: Icon(widget.outdoorMode ? Icons.wb_sunny : Icons.wb_sunny_outlined),
@@ -639,8 +618,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             currentTier: _currentTier,
             maxDogs: _maxDogs,
             onRefresh: _loadRosterFromSupabase,
-            onAddDog: _openAddDogSheet,
-            onScanOcr: _openOcrScanner,
+            onAddDog: _openAddNewDataSheet,
+            onScanOcr: _openAddNewDataSheet,
             onOpenSubscription: _openSubscriptionSheet,
             onSelectDogForRoadmap: (dogIdx) {
               setState(() {
@@ -657,13 +636,13 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           _dogs.isEmpty
               ? Center(
                   child: FilledButton.icon(
-                    onPressed: _openAddDogSheet,
+                    onPressed: _openAddNewDataSheet,
                     icon: const Icon(Icons.add),
-                    label: const Text('Add a Dog to View Path to Title'),
+                    label: const Text('Add Data or First Dog to View Path to Title'),
                   ),
                 )
               : PathToTitleView(
-              api: _api,
+                  api: _api,
                   dogs: _dogs,
                   selectedDogIdx: _selectedDogIdx,
                   onSelectDog: (i) {
@@ -687,9 +666,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                   },
                 ),
           TrialsView(
-              api: _api,
-              focusDogIdx: _trialsFocusDogIdx,
-              focusTrigger: _trialsFocusTrigger, 
+            api: _api,
+            focusDogIdx: _trialsFocusDogIdx,
+            focusTrigger: _trialsFocusTrigger,
             dogs: _dogs,
             onQuickLogFromSchedule: ({
               required int dogIndex,
@@ -721,8 +700,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
               required String socialHandle,
             }) async {
               if (_dogs.length >= _maxDogs) {
-                _openSubscriptionSheet(
-        );
+                _openSubscriptionSheet();
                 return;
               }
               await _api.createDog({
@@ -745,15 +723,18 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: FloatingActionButton(
-        onPressed: _openCenterActionMenu,
-        tooltip: 'Ringside Quick Actions & OCR Scanner',
-        child: const Icon(Icons.add, size: 30),
+          onPressed: _openCenterActionMenu,
+          tooltip: 'Ringside Quick Actions & Add New Data',
+          child: const Icon(Icons.add, size: 30),
+        ),
       ),
-            ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
-        onDestinationSelected: (i) { K9Haptics.tap(); setState(() => _tabIndex = i); },
+        onDestinationSelected: (i) {
+          K9Haptics.tap();
+          setState(() => _tabIndex = i);
+        },
         destinations: [
           NavigationDestination(
             icon: Image.asset('assets/icons/nav/MyTeam.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),

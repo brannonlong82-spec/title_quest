@@ -146,10 +146,42 @@ Notes:           strings.TrimSpace(rawText),
 }
 
 func callGeminiVisionExtractor(ctx context.Context, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
-model := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
-if model == "" {
-model = "gemini-2.5-flash"
+preferred := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
+if preferred == "" {
+preferred = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 }
+candidates := []string{}
+for _, m := range []string{preferred, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"} {
+if m != "" {
+exists := false
+for _, seen := range candidates {
+if seen == m {
+exists = true
+break
+}
+}
+if !exists {
+candidates = append(candidates, m)
+}
+}
+}
+
+var lastErr error
+for _, model := range candidates {
+doc, err := callGeminiVisionSingleModel(ctx, model, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC)
+if err == nil {
+return doc, nil
+}
+lastErr = err
+errLower := strings.ToLower(err.Error())
+if !strings.Contains(errLower, "status 404") && !strings.Contains(errLower, "status 403") && !strings.Contains(errLower, "not found") {
+break
+}
+}
+return ExtractedDocument{}, lastErr
+}
+
+func callGeminiVisionSingleModel(ctx context.Context, model, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
 endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
 
 prompt := `You are a precision data extractor for a dog sports, pedigree, health clearance, and kennel management app (Title Quest).

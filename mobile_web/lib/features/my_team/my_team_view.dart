@@ -1143,47 +1143,51 @@ class MyTeamView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                               child: Wrap(
                                 alignment: WrapAlignment.spaceBetween,
                                 crossAxisAlignment: WrapCrossAlignment.center,
-                                runSpacing: 6,
+                                spacing: 12,
+                                runSpacing: 8,
                                 children: [
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'My Roster (${dogs.length} / $maxLabel Dogs)',
-                                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
                                       ),
-                                      InkWell(
-                                        onTap: onOpenSubscription,
-                                        child: Text(
-                                          'Plan: ${currentTier.toUpperCase()} \u2022 Tap any card to pop out full view',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            color: Color(0xFF1E3A8A),
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      const Text(
+                                        'Tap any card to pop out full view',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: Color(0xFF475569),
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ],
                                   ),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 6,
                                     children: [
-                                      OutlinedButton.icon(
-                                        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                                      K9TactileButton(
+                                        label: 'Current Plan: ${currentTier.toUpperCase()}',
+                                        icon: Icons.workspace_premium,
+                                        variant: K9TactileVariant.tonal,
+                                        compact: true,
+                                        borderColor: const Color(0xFF1E3A8A),
+                                        borderWidth: 1.5,
                                         onPressed: onOpenSubscription,
-                                        icon: const Icon(Icons.workspace_premium, size: 15),
-                                        label: Text('Plan: {currentTier.toUpperCase()}', style: const TextStyle(fontSize: 12.5)),
                                       ),
-                                      const SizedBox(width: 8),
-                                      FilledButton.icon(
-                                        style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                                      K9TactileButton(
+                                        label: 'Add New Data',
+                                        icon: Icons.add_circle_outline,
+                                        variant: K9TactileVariant.primary,
+                                        compact: true,
+                                        borderColor: const Color(0xFFD97706),
+                                        borderWidth: 1.5,
                                         onPressed: onScanOcr,
-                                        icon: const Icon(Icons.add, size: 16),
-                                        label: const Text('Add New Data', style: TextStyle(fontSize: 12.5)),
                                       ),
                                     ],
                                   ),

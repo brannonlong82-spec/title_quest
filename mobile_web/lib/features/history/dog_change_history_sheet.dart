@@ -90,7 +90,7 @@ class _DogChangeHistorySheetState extends State<DogChangeHistorySheet> {
       _error = null;
     });
     try {
-      final res = await widget.api.getJson('/api/v1/dogs/${widget.dogId}/change-logs?limit=100');
+      final res = await widget.api.getJson('/dogs/${widget.dogId}/change-logs?limit=100');
       final rawList = (res['change_logs'] as List<dynamic>?) ?? const [];
       final parsed = rawList
           .whereType<Map>()
