@@ -1,10 +1,6 @@
-import '../../core/widgets/k9_empty_state.dart';
-import 'dart:convert';
-import 'dart:typed_data';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
-import '../import/file_bytes_reader.dart';
+import '../../core/widgets/k9_empty_state.dart';
 import 'health_record_pdf_exporter.dart';
 
 class HealthRecordsTab extends StatefulWidget {
@@ -40,9 +36,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   final _dueDateCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
-  String? _importedFileName;
-  int? _importedFileSizeKb;
-  DateTime? _importedAt;
   bool _loading = true;
   bool _saving = false;
   bool _formExpanded = true;
@@ -61,7 +54,9 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   String _dogIdOf(dynamic d) {
-    if (d is Map) { return (d['id'] ?? '').toString(); }
+    if (d is Map) {
+      return (d['id'] ?? '').toString();
+    }
     try {
       return (d.id ?? '').toString();
     } catch (_) {
@@ -70,7 +65,9 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   String _dogNameOf(dynamic d) {
-    if (d is Map) { return (d['call_name'] ?? 'Dog').toString(); }
+    if (d is Map) {
+      return (d['call_name'] ?? 'Dog').toString();
+    }
     try {
       return (d.callName ?? 'Dog').toString();
     } catch (_) {
@@ -80,12 +77,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
   dynamic get _selectedDog {
     if (widget.dogs.isEmpty) {
-      const K9EmptyState(
-                type: K9EmptyIllustrationType.health,
-                title: 'Add a Dog to Start Your Health Vault',
-                subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
-              );
+      return null;
     }
+    return widget.dogs.firstWhere(
+      (d) => _dogIdOf(d) == _selectedDogId,
+      orElse: () => widget.dogs.first,
+    );
   }
 
   @override
@@ -149,68 +146,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
-  String _extractPrintableText(Uint8List bytes, String ext) {
-    if (ext == 'txt' || ext == 'csv') {
-      return utf8.decode(bytes, allowMalformed: true).trim();
-    }
-    final raw = latin1.decode(bytes, allowInvalid: true);
-    final matches = RegExp(r'[A-Za-z0-9][A-Za-z0-9\s\-\.\,\:\#\/\(\)]{5,}')
-        .allMatches(raw)
-        .map((m) => m.group(0)!.trim())
-        .where((s) =>
-            !s.startsWith('obj') &&
-            !s.startsWith('endobj') &&
-            !s.contains('FlateDecode') &&
-            !s.contains('Filter'))
-        .take(15)
-        .toList();
-    return matches.join(' ');
-  }
-
-  Future<void> _pickHealthFile() async {
-    try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'],
-      );
-      if (files.isEmpty) { return; }
-
-      final file = files.first;
-      final ext = (file.extension ?? '').toLowerCase();
-      final bytes = await readPlatformFileBytes(file);
-      final extracted = (bytes != null && bytes.isNotEmpty) ? _extractPrintableText(bytes, ext) : '';
-
-      final combined = '${file.name} $extracted';
-      final certMatch = RegExp(r'\b([A-Z]{2,4}-\d{4,7}[A-Z0-9\-]*)\b').firstMatch(combined.toUpperCase());
-
-      setState(() {
-        _importedFileName = file.name;
-        _importedFileSizeKb = ((bytes?.lengthInBytes ?? 0) / 1024).ceil();
-        _importedAt = DateTime.now();
-
-        if (_titleCtrl.text.trim().isEmpty) {
-          final baseName = file.name.replaceAll(RegExp(r'\.[^.]+$'), '').replaceAll('_', ' ');
-          _titleCtrl.text = baseName;
-        }
-        if (certMatch != null && _certCtrl.text.trim().isEmpty) {
-          _certCtrl.text = certMatch.group(1)!;
-        }
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Attached "${file.name}"')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not import file: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _pickDueDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -225,23 +160,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
-  String _formatTimestamp(DateTime dt) {
-    final local = dt.toLocal();
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    final minute = local.minute.toString().padLeft(2, '0');
-    final amPm = local.hour >= 12 ? 'PM' : 'AM';
-    return '${months[local.month - 1]} ${local.day}, ${local.year} at $hour12:$minute $amPm';
-  }
-
   Future<void> _addRecord() async {
     if (_titleCtrl.text.trim().isEmpty || _selectedDogId.isEmpty) return;
     setState(() => _saving = true);
     try {
       final userNote = _notesCtrl.text.trim();
-      final provenanceNote = _importedFileName != null
-          ? 'Imported from $_importedFileName • ${_formatTimestamp(_importedAt ?? DateTime.now())}'
-          : 'Entered manually';
+      const provenanceNote = 'Entered manually';
       final combinedNotes = userNote.isNotEmpty ? '$userNote\n$provenanceNote' : provenanceNote;
 
       await widget.api.createHealthRecord({
@@ -259,11 +183,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
       _certCtrl.clear();
       _dueDateCtrl.clear();
       _notesCtrl.clear();
-      setState(() {
-        _importedFileName = null;
-        _importedFileSizeKb = null;
-        _importedAt = null;
-      });
       await _loadRecords();
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -400,7 +319,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
           children: [
-            // 1. Header Bar + PDF Export Actions
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -490,14 +408,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
             const SizedBox(height: 12),
 
             if (widget.dogs.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Add a dog to your team first to log OFA clearances and vaccine records.'),
-                ),
+              const K9EmptyState(
+                type: K9EmptyIllustrationType.health,
+                title: 'Add a Dog to Start Your Health Vault',
+                subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
               )
             else ...[
-              // 2. Collapsible Log / Import Card
               Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Padding(
@@ -523,113 +439,24 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                       ),
                       if (_formExpanded) ...[
                         const SizedBox(height: 12),
-                        // Category + Import File Row
-                        if (isWide)
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _recordType,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Record Category',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(value: 'ofa_clearance', child: Text('OFA Health Clearance (Hips, Elbows, Heart, Eyes)')),
-                                    DropdownMenuItem(value: 'vaccine', child: Text('Vaccine / Rabies / Bordetella')),
-                                    DropdownMenuItem(value: 'dna_panel', child: Text('DNA / Genetic Panel')),
-                                    DropdownMenuItem(value: 'vet_exam', child: Text('Annual Vet / Reproductive Exam')),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _recordType = v);
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                flex: 2,
-                                child: SizedBox(
-                                  height: 44,
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: Color(0xFF1E3A8A), width: 1.4),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    ),
-                                    onPressed: _saving ? null : _pickHealthFile,
-                                    icon: const Icon(Icons.upload_file, size: 18, color: Color(0xFF1E3A8A)),
-                                    label: Text(
-                                      _importedFileName == null ? 'Import PDF / Photo' : _importedFileName!,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        else ...[
-                          DropdownButtonFormField<String>(
-                            initialValue: _recordType,
-                            decoration: const InputDecoration(
-                              labelText: 'Record Category',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: const [
-                              DropdownMenuItem(value: 'ofa_clearance', child: Text('OFA Health Clearance (Hips, Elbows, Heart, Eyes)')),
-                              DropdownMenuItem(value: 'vaccine', child: Text('Vaccine / Rabies / Bordetella')),
-                              DropdownMenuItem(value: 'dna_panel', child: Text('DNA / Genetic Panel')),
-                              DropdownMenuItem(value: 'vet_exam', child: Text('Annual Vet / Reproductive Exam')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setState(() => _recordType = v);
-                            },
+                        DropdownButtonFormField<String>(
+                          initialValue: _recordType,
+                          decoration: const InputDecoration(
+                            labelText: 'Record Category',
+                            border: OutlineInputBorder(),
+                            isDense: true,
                           ),
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
-                              side: const BorderSide(color: Color(0xFF1E3A8A), width: 1.4),
-                            ),
-                            onPressed: _saving ? null : _pickHealthFile,
-                            icon: const Icon(Icons.upload_file, size: 18, color: Color(0xFF1E3A8A)),
-                            label: Text(
-                              _importedFileName == null
-                                  ? 'Import File (PDF / Photo)'
-                                  : 'Attached: $_importedFileName (${_importedFileSizeKb ?? 0} KB)',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A)),
-                            ),
-                          ),
-                        ],
-                        if (_importedFileName != null && _importedAt != null) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(Icons.verified_outlined, size: 14, color: Color(0xFF065F46)),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  'Source: $_importedFileName • ${_formatTimestamp(_importedAt!)}',
-                                  style: const TextStyle(fontSize: 11, color: Color(0xFF065F46), fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                              TextButton(
-                                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                                onPressed: () => setState(() {
-                                  _importedFileName = null;
-                                  _importedFileSizeKb = null;
-                                  _importedAt = null;
-                                }),
-                                child: const Text('Clear', style: TextStyle(fontSize: 11)),
-                              ),
-                            ],
-                          ),
-                        ],
+                          items: const [
+                            DropdownMenuItem(value: 'ofa_clearance', child: Text('OFA Health Clearance (Hips, Elbows, Heart, Eyes)')),
+                            DropdownMenuItem(value: 'vaccine', child: Text('Vaccine / Rabies / Bordetella')),
+                            DropdownMenuItem(value: 'dna_panel', child: Text('DNA / Genetic Panel')),
+                            DropdownMenuItem(value: 'vet_exam', child: Text('Annual Vet / Reproductive Exam')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _recordType = v);
+                          },
+                        ),
                         const SizedBox(height: 10),
-
-                        // Quick-select preset chips
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -642,8 +469,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                               .toList(),
                         ),
                         const SizedBox(height: 10),
-
-                        // Fields Grid
                         if (isWide)
                           Row(
                             children: [
@@ -787,7 +612,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 ),
               ),
 
-              // 3. Category Filter Strip
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -802,7 +626,6 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
               ),
               const SizedBox(height: 10),
 
-              // 4. Records List
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
