@@ -31,6 +31,20 @@ extension SocialKennelApi on TitleQuestApi {
         errorMsg: 'Failed to save social links',
       );
 
+  Future<Map<String, dynamic>> fetchCanvaStatus({String userKey = 'default'}) =>
+      getJson(
+        '/social/canva/status',
+        query: {'user_key': userKey},
+        errorMsg: 'Failed to check Canva status',
+      );
+
+  Future<Map<String, dynamic>> fetchCanvaAuthUrl({String userKey = 'default'}) =>
+      getJson(
+        '/social/canva/auth-url',
+        query: {'user_key': userKey},
+        errorMsg: 'Failed to get Canva authorization URL',
+      );
+
   Future<Map<String, dynamic>> createCanvaSocialPost({
     String userKey = 'default',
     required String dogName,

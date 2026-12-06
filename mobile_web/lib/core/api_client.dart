@@ -39,7 +39,7 @@ class TitleQuestApi {
     String? errorMsg,
     bool useBodyError = false,
   }) async {
-    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final uri = Uri.parse('${baseUrl}path').replace(queryParameters: query);
     final res = await http.get(uri, headers: headers);
     if (res.statusCode != 200) {
       if (useBodyError && res.body.isNotEmpty) throw Exception(res.body);
@@ -53,7 +53,7 @@ class TitleQuestApi {
     Map<String, String>? query,
     String? errorMsg,
   }) async {
-    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final uri = Uri.parse('${baseUrl}path').replace(queryParameters: query);
     final res = await http.get(uri, headers: headers);
     if (res.statusCode != 200) {
       throw Exception(errorMsg ?? 'GET $path failed (${res.statusCode})');
@@ -69,7 +69,7 @@ class TitleQuestApi {
     bool useBodyError = false,
   }) async {
     final res = await http.post(
-      Uri.parse('$baseUrl$path'),
+      Uri.parse('${baseUrl}path'),
       headers: headers,
       body: jsonEncode(body),
     );
@@ -88,7 +88,7 @@ class TitleQuestApi {
     bool useBodyError = false,
   }) async {
     final res = await http.put(
-      Uri.parse('$baseUrl$path'),
+      Uri.parse('${baseUrl}path'),
       headers: headers,
       body: jsonEncode(body),
     );
@@ -104,31 +104,10 @@ class TitleQuestApi {
     String? errorMsg,
     bool useBodyError = false,
   }) async {
-    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: headers);
+    final res = await http.delete(Uri.parse('${baseUrl}path'), headers: headers);
     if (res.statusCode != 200) {
       if (useBodyError && res.body.isNotEmpty) throw Exception(res.body);
       throw Exception(errorMsg ?? 'DELETE $path failed (${res.statusCode})');
     }
-  }
-
-  Future<Map<String, dynamic>> fetchCanvaStatus({String userKey = 'default'}) async {
-    final uri = Uri.parse('$baseUrl/social/canva/status').replace(
-      queryParameters: {'user_key': userKey},
-    );
-    final res = await http.get(uri, headers: headers);
-    if (res.statusCode != 200) throw Exception('Failed to check Canva status');
-    return jsonDecode(res.body) as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> fetchCanvaAuthUrl({String userKey = 'default'}) async {
-    final uri = Uri.parse('$baseUrl/social/canva/auth-url').replace(
-      queryParameters: {'user_key': userKey},
-    );
-    final res = await http.get(uri, headers: headers);
-    final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-    if (res.statusCode != 200) {
-      throw Exception((decoded['error'] ?? 'Canva Connect not configured').toString());
-    }
-    return decoded;
   }
 }

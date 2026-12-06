@@ -56,7 +56,7 @@ extension ImportOcrApi on TitleQuestApi {
     String? mimeType,
   }) async {
     final res = await http.post(
-      Uri.parse('{TitleQuestApi.baseUrl}/ocr/scan'),
+      Uri.parse('${TitleQuestApi.baseUrl}/ocr/scan'),
       headers: headers,
       body: jsonEncode({
         'user_key': userKey,
@@ -66,12 +66,20 @@ extension ImportOcrApi on TitleQuestApi {
         if (mimeType != null && mimeType.isNotEmpty) 'mime_type': mimeType,
       }),
     );
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+    final trimmed = res.body.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('<') || trimmed.startsWith('!DOCTYPE')) {
+      throw Exception(
+        'OCR endpoint returned HTML/non-JSON (HTTP ${res.statusCode}) from ${TitleQuestApi.baseUrl}/ocr/scan.',
+      );
+    }
+
+    final data = jsonDecode(trimmed) as Map<String, dynamic>;
     if (res.statusCode == 402) {
       throw Exception(data['error'] ?? 'Monthly OCR scan limit reached');
     }
     if (res.statusCode != 200) {
-      throw Exception('OCR scan failed');
+      throw Exception((data['error'] ?? 'OCR scan failed (${res.statusCode})').toString());
     }
     return data;
   }
