@@ -220,7 +220,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                   final metaParts = <String>[
                     if (admDate.isNotEmpty) 'Date: $admDate',
                     if (rawNotes.isNotEmpty) rawNotes,
-                    if (srcSys.isNotEmpty || srcRef.isNotEmpty) 'Source: $srcSys' + (srcRef.isNotEmpty ? ' ($srcRef)' : ''),
+                    'Source: $srcSys${srcRef.isNotEmpty ? ' ($srcRef)' : ''}',
                   ];
                   final notes = metaParts.join(' • ');
                   return [

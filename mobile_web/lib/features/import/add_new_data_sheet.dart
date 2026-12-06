@@ -120,7 +120,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   final _imagePicker = ImagePicker();
   int _uidSeq = 0;
 
-  bool _isNewDog = true;
+  bool _isNewDog = false;
   String? _selectedDogId;
 
   final Set<String> _selectedCategories = <String>{'identification'};
@@ -469,6 +469,41 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     }
   }
 
+  bool _matchesExistingDogName(String candidateName) {
+    final needle = candidateName.trim().toLowerCase();
+    if (needle.isEmpty) return false;
+    for (final d in widget.dogs) {
+      final call = d.callName.trim().toLowerCase();
+      final reg = d.registeredName.trim().toLowerCase();
+      if (call == needle || reg == needle) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _confirmCreateNewDogPrompt(String labelName) async {
+    final display = labelName.trim().isNotEmpty ? labelName.trim() : 'this dog';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Dog Not Found on Current Roster'),
+        content: Text(
+          '"$display" was not found among your existing dogs. Would you like to create a new dog profile for this record?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create New Dog'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _save() async {
     setState(() {
       _saving = true;
@@ -522,27 +557,55 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         'imported_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-      if (!_isNewDog && _selectedDogId != null) {
-        final matchList = widget.dogs.where((d) => d.id == _selectedDogId).toList();
-        if (matchList.isNotEmpty) {
+      bool createNewDog = _isNewDog || widget.dogs.isEmpty;
+      String? effectiveDogId = _selectedDogId;
+
+      if (!createNewDog) {
+        final matchList = widget.dogs.where((d) => d.id == effectiveDogId).toList();
+        if (matchList.isEmpty) {
+          final candidate = (payload['call_name'] ?? payload['registered_name'] ?? '').toString().trim();
+          if (!_matchesExistingDogName(candidate)) {
+            final shouldCreate = await _confirmCreateNewDogPrompt(candidate);
+            if (!shouldCreate) return;
+            createNewDog = true;
+            effectiveDogId = null;
+          } else {
+            effectiveDogId = widget.dogs.first.id;
+          }
+        } else {
           final existingDog = matchList.first;
-          payload = await applyImportWithConflictCheck(
-            context: context,
-            dogName: existingDog.callName,
-            existingDog: existingDog.toJson(),
-            incomingFields: payload,
-            existingSource: 'Current Profile',
-            incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
-          );
+          final incomingCall = (payload['call_name'] ?? '').toString().trim();
+          final incomingReg = (payload['registered_name'] ?? '').toString().trim();
+          final candidateName = incomingCall.isNotEmpty ? incomingCall : incomingReg;
+          final sameDog = candidateName.isEmpty ||
+              candidateName.toLowerCase() == existingDog.callName.trim().toLowerCase() ||
+              candidateName.toLowerCase() == existingDog.registeredName.trim().toLowerCase() ||
+              _matchesExistingDogName(candidateName);
+
+          if (!sameDog) {
+            final shouldCreate = await _confirmCreateNewDogPrompt(candidateName);
+            if (!shouldCreate) return;
+            createNewDog = true;
+            effectiveDogId = null;
+          } else {
+            payload = await applyImportWithConflictCheck(
+              context: context,
+              dogName: existingDog.callName,
+              existingDog: existingDog.toJson(),
+              incomingFields: payload,
+              existingSource: 'Current Profile',
+              incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
+            );
+          }
         }
       }
 
-      if (_isNewDog && (payload['call_name'] ?? '').toString().trim().isEmpty) {
+      if (createNewDog && (payload['call_name'] ?? '').toString().trim().isEmpty) {
         final reg = (payload['registered_name'] ?? '').toString().trim();
         payload['call_name'] = reg.isNotEmpty ? reg.split(RegExp(r'\s+')).last : 'New Dog';
       }
 
-      await widget.onSaveData(JsonObj.from(payload), _isNewDog ? null : _selectedDogId);
+      await widget.onSaveData(JsonObj.from(payload), createNewDog ? null : effectiveDogId);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
@@ -892,33 +955,12 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
               const Text('1. Target Dog', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
               const SizedBox(height: 6),
-              SegmentedButton<bool>(
-                segments: [
-                  const ButtonSegment(value: true, label: Text('New Dog'), icon: Icon(Icons.pets, size: 16)),
-                  ButtonSegment(
-                    value: false,
-                    enabled: widget.dogs.isNotEmpty,
-                    label: const Text('Current Dog'),
-                    icon: const Icon(Icons.check_circle_outline, size: 16),
-                  ),
-                ],
-                selected: {_isNewDog},
-                onSelectionChanged: (s) {
-                  setState(() {
-                    _isNewDog = s.first;
-                    if (!_isNewDog && _selectedDogId == null && widget.dogs.isNotEmpty) {
-                      _selectedDogId = widget.dogs.first.id;
-                    }
-                  });
-                },
-              ),
-              if (!_isNewDog && widget.dogs.isNotEmpty) ...[
-                const SizedBox(height: 8),
+              if (widget.dogs.isNotEmpty && !_isNewDog)
                 DropdownButtonFormField<String>(
                   key: ValueKey('target_dog_$_selectedDogId'),
                   initialValue: _selectedDogId,
                   decoration: const InputDecoration(
-                    labelText: 'Select Current Dog',
+                    labelText: 'Existing Dog',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -930,7 +972,36 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                       .toList(),
                   onChanged: (val) => setState(() => _selectedDogId = val),
                 ),
-              ],
+              const SizedBox(height: 6),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() {
+                  _isNewDog = !_isNewDog;
+                  if (!_isNewDog && _selectedDogId == null && widget.dogs.isNotEmpty) {
+                    _selectedDogId = widget.dogs.first.id;
+                  }
+                }),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: _isNewDog,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (val) => setState(() {
+                        _isNewDog = val ?? false;
+                        if (!_isNewDog && _selectedDogId == null && widget.dogs.isNotEmpty) {
+                          _selectedDogId = widget.dogs.first.id;
+                        }
+                      }),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'This is a new dog (check to create a new dog profile)',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
 
               const Text('2. Select Information Categories', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),

@@ -155,6 +155,27 @@ class _TrialsViewState extends State<TrialsView> {
     }
   }
 
+  String _inferNeededSport(dynamic dog) {
+    final rawSport = _normalizeSportKey((dog.activeSport ?? '').toString());
+    if (rawSport.toString().isNotEmpty) return rawSport;
+    final code = (dog.targetCode ?? '').toString().toUpperCase().trim();
+    if (code.startsWith('SW') || code.startsWith('SC') || code.startsWith('SI') || code.startsWith('SE') || code.startsWith('SB')) {
+      return 'scent_work';
+    }
+    if (code.startsWith('NA') || code.startsWith('OA') || code.startsWith('AX') || code.startsWith('MX') || code.contains('MACH') || code.contains('JWW')) {
+      return 'agility';
+    }
+    if (code.startsWith('RN') || code.startsWith('RI') || code.startsWith('RA') || code.startsWith('RE') || code.startsWith('RM') || code.contains('RACH')) {
+      return 'rally';
+    }
+    if (code.startsWith('CD') || code.startsWith('UD') || code.contains('OTCH')) {
+      return 'obedience';
+    }
+    if (code.contains('CAT')) return 'fast_cat';
+    if (code.startsWith('THD')) return 'therapy';
+    return 'conformation';
+  }
+
   List<String> _computeRealNeededDogs(JsonObj ev) {
     final targetDogs = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
         ? [widget.dogs[_selectedFilterDogIdx]]
@@ -162,14 +183,20 @@ class _TrialsViewState extends State<TrialsView> {
     if (targetDogs.isEmpty) return const [];
 
     final sports = ((ev['sports_offered'] as List<dynamic>?) ?? [])
-        .map((s) => s.toString().toLowerCase().trim())
+        .map((s) => _normalizeSportKey(s.toString()))
+        .where((s) => s.toString().isNotEmpty)
         .toSet();
 
     final matched = <String>[];
+    final seen = <String>{};
     for (final d in targetDogs) {
-      final dogSport = d.activeSport.toString().toLowerCase().trim();
-      if (sports.isEmpty || sports.contains(dogSport)) {
-        matched.add('${d.callName} (${d.targetCode})');
+      final name = ((d.callName ?? '').toString()).trim();
+      if (name.isEmpty) continue;
+      final dogSport = _inferNeededSport(d);
+      final label = '$name (${d.targetCode})';
+      if (!seen.contains(label) && (sports.isEmpty || sports.contains(dogSport))) {
+        seen.add(label);
+        matched.add(label);
       }
     }
     return matched;
@@ -236,16 +263,28 @@ class _TrialsViewState extends State<TrialsView> {
     }
   }
 
+  String _normalizeSportKey(String raw) {
+    final s = raw.toLowerCase().trim().replaceAll(RegExp(r'[\s-]+'), '_');
+    if (s.contains('scent')) return 'scent_work';
+    if (s.contains('agil')) return 'agility';
+    if (s.contains('rally')) return 'rally';
+    if (s.contains('obed')) return 'obedience';
+    if (s.contains('conf') || s.contains('show')) return 'conformation';
+    if (s.contains('fast_cat') || s.contains('coursing')) return 'fast_cat';
+    if (s.contains('therap')) return 'therapy';
+    return s;
+  }
+
   List<String> _findUnseenJudgeAlerts(JsonObj event) {
     final judges = (event['judges'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     final sports = (event['sports_offered'] as List<dynamic>? ?? []).map((e) => e.toString().toLowerCase()).toList();
     final alerts = <String>[];
 
     for (final dog in widget.dogs) {
-      if (!sports.contains(dog.activeSport.toString().toLowerCase())) continue;
+      if (!sports.contains((dog.activeSport ?? '').toString().toLowerCase())) continue;
       final seen = (dog.judges as List<dynamic>).map((j) => j.toString().toLowerCase()).toSet();
       for (final j in judges) {
-        if (j.isNotEmpty && !seen.contains(j.toLowerCase())) {
+        if (j.toString().isNotEmpty && !seen.contains(j.toLowerCase())) {
           alerts.add('Unseen Judge $j for ${dog.callName} (${dog.targetCode})');
           break;
         }
@@ -271,11 +310,11 @@ class _TrialsViewState extends State<TrialsView> {
   Future<void> _addEventToSchedule(JsonObj ev) async {
     final targetDog = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
         ? widget.dogs[_selectedFilterDogIdx]
-        : (widget.dogs.isNotEmpty ? widget.dogs.first : null);
+        : (widget.dogs.toString().isNotEmpty ? widget.dogs.first : null);
 
     if (targetDog != null) {
       final judges = (ev['judges'] as List<dynamic>? ?? []);
-      final firstJudge = judges.isNotEmpty ? judges.first.toString() : 'TBA';
+      final firstJudge = judges.toString().isNotEmpty ? judges.first.toString() : 'TBA';
 
       await widget.api.saveScheduledRun({
         'event_name': (ev['title'] ?? 'Upcoming Show').toString(),
@@ -347,7 +386,7 @@ class _TrialsViewState extends State<TrialsView> {
                       ButtonSegment(
                         value: 1,
                         icon: const Icon(Icons.schedule, size: 16),
-                        label: Text(_conflicts.isNotEmpty ? 'Show Day (${_conflicts.length})' : 'Show Day Live'),
+                        label: Text(_conflicts.toString().isNotEmpty ? 'Show Day (${_conflicts.length})' : 'Show Day Live'),
                       ),
                     ],
                     selected: {_mode},
@@ -497,7 +536,7 @@ class _TrialsViewState extends State<TrialsView> {
                   onOpenRegistration: () => _openRegistrationLink(ev),
                 ),
               ),
-            if (_groundingSources.isNotEmpty) ...[
+            if (_groundingSources.toString().isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text(
                 'Verified Event Sources:',
