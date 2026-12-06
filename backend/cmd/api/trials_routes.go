@@ -4,7 +4,6 @@ import (
 "bytes"
 "context"
 "encoding/json"
-	"log"
 "fmt"
 "io"
 "net/http"
@@ -50,8 +49,6 @@ SeenJudges   []string `json:"seen_judges"`
 
 type AIDiscoverRequest struct {
 OriginLocation string         `json:"origin_location"`
-	UserLat        float64        `json:"user_lat"`
-	UserLng        float64        `json:"user_lng"`
 State          string         `json:"state"`
 MaxMiles       int            `json:"max_miles"`
 Scope          string         `json:"scope"`
@@ -171,6 +168,38 @@ JudgeName:       "T. Callahan",
 DogsAhead:       14,
 AssignedHandler: "Me",
 },
+{
+ID:              "run-2",
+EventName:       "Midwest Winter Classic",
+DayLabel:        "Sat, Dec 12",
+RingNumber:      "Ring 4",
+TimeDisplay:     "9:45 AM",
+MinutesFromMid:  585,
+DogID:           "11111111-1111-1111-1111-111111111111",
+DogName:         "Pippa",
+Armband:         "#118",
+Sport:           "conformation",
+ClassName:       "Open Bitch (Aussies)",
+JudgeName:       "R. Vance",
+DogsAhead:       11,
+AssignedHandler: "Me",
+},
+{
+ID:              "run-3",
+EventName:       "Midwest Winter Classic",
+DayLabel:        "Sat, Dec 12",
+RingNumber:      "Ring 2",
+TimeDisplay:     "10:00 AM",
+MinutesFromMid:  600,
+DogID:           "33333333-3333-3333-3333-333333333333",
+DogName:         "Simba",
+Armband:         "#309",
+Sport:           "rally",
+ClassName:       "Rally Excellent B",
+JudgeName:       "H. Sterling",
+DogsAhead:       6,
+AssignedHandler: "Me",
+},
 }
 )
 
@@ -243,12 +272,7 @@ model = "gemini-3.5-flash-lite"
 
 today := time.Now().Format("January 2, 2006")
 origin := strings.TrimSpace(req.OriginLocation)
-if req.UserLat != 0 && req.UserLng != 0 {
-origin = fmt.Sprintf("GPS coordinates (%.4f, %.4f)", req.UserLat, req.UserLng)
-if req.OriginLocation != "" && !strings.HasPrefix(req.OriginLocation, "Current GPS") {
-origin += " near " + strings.TrimSpace(req.OriginLocation)
-}
-} else if origin == "" {
+if origin == "" {
 origin = "United States"
 }
 
@@ -312,8 +336,10 @@ callGemini := func(withSearchTool bool) ([]byte, error) {
 payload := map[string]any{
 "contents": []map[string]any{
 {
-"role":  "user",
-"parts": []map[string]string{{"text": prompt}},
+"role": "user",
+"parts": []map[string]string{
+{"text": prompt},
+},
 },
 },
 "generationConfig": map[string]any{
@@ -462,19 +488,6 @@ json.NewEncoder(w).Encode(out)
 })
 
 mux.HandleFunc("POST /api/v1/trials/ai-discover", func(w http.ResponseWriter, r *http.Request) {
-defer func() {
-if rec := recover(); rec != nil {
-log.Printf("panic recovered in POST /api/v1/trials/ai-discover: %v", rec)
-fallback := filterEventsLocal(seedEvents, "", "", 0)
-w.Header().Set("Content-Type", "application/json")
-_ = json.NewEncoder(w).Encode(map[string]any{
-"ai_powered":        false,
-"status_message":    "AI discovery recovered cleanly; showing local schedule results",
-"events":            fallback,
-"grounding_sources": []GroundingSource{},
-})
-}
-}()
 var req AIDiscoverRequest
 if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -487,8 +500,7 @@ ctx, cancel := context.WithTimeout(r.Context(), 38*time.Second)
 defer cancel()
 
 aiEvents, sources, err := queryGeminiEvents(ctx, apiKey, req)
-if err != nil { log.Printf("ai-discover gemini fallback: %v", err) }
-			\t\tif err == nil && len(aiEvents) > 0 {
+if err == nil && len(aiEvents) > 0 {
 filtered := filterEventsLocal(aiEvents, req.State, req.Sport, req.MaxMiles)
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{

@@ -15,21 +15,6 @@ memTierMu sync.RWMutex
 memTiers  = map[string]string{}
 )
 
-func maxDogsForTier(tier string) int {
-switch strings.ToLower(strings.TrimSpace(tier)) {
-case "basic":
-return 1
-case "silver":
-return 3
-case "gold", "beta", "lifetime_gold":
-return 9999
-case "trial", "free":
-return 1
-default:
-return 1
-}
-}
-
 func handleUpdateSubscriptionTier(repo *db.Repository) http.HandlerFunc {
 return func(w http.ResponseWriter, r *http.Request) {
 userID, err := extractUserIDFromAuth(r, repo)

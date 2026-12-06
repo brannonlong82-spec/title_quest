@@ -10,6 +10,7 @@ class HealthRecordsTab extends StatefulWidget {
   final VoidCallback onRequestUpgrade;
   final int refreshCounter;
   final String? focusDogId;
+  final ValueChanged<dynamic>? onOpenHeatTracker;
 
   const HealthRecordsTab({
     super.key,
@@ -19,6 +20,7 @@ class HealthRecordsTab extends StatefulWidget {
     required this.onRequestUpgrade,
     this.refreshCounter = 0,
     this.focusDogId,
+    this.onOpenHeatTracker,
   });
 
   @override
@@ -340,7 +342,23 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                         ),
                       ),
                       if (dog != null) ...[
-                        FilledButton.tonalIcon(
+                        if (widget.onOpenHeatTracker != null &&
+                            ((dog is Map ? (dog['sex'] ?? '') : (() { try { return dog.sex ?? ''; } catch (_) { return ''; } }()))
+                                .toString()
+                                .trim()
+                                .toUpperCase()
+                                .startsWith('F'))) ...[
+                          FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            ),
+                            onPressed: () => widget.onOpenHeatTracker!(dog),
+                            icon: const Icon(Icons.favorite, size: 16, color: Color(0xFFBE185D)),
+                            label: const Text('Heat', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 6),
+                        ],                        FilledButton.tonalIcon(
                           style: FilledButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

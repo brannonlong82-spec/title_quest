@@ -571,22 +571,52 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             resolvedDogId = created['id']?.toString();
           }
 
-          if (resolvedDogId != null && resolvedDogId.isNotEmpty) {
-            for (final item in healthItems) {
-              if (item is Map) {
-                await _api.createHealthRecord({
-                  'dog_id': resolvedDogId,
-                  'record_type': (item['category'] ?? 'ofa_clearance').toString(),
-                  'title': (item['title'] ?? 'Health Record').toString(),
-                  'result_or_status': (item['result_value'] ?? '').toString(),
-                  'cert_number': (finalPayload['chic_number'] ?? '').toString(),
-                  'administered_date': (item['recorded_date'] ?? DateTime.now().toIso8601String().substring(0, 10)).toString(),
-                  'notes': 'Imported from $sourceSys ($sourceRef) at $importedAt',
-                });
-              }
+                    if (resolvedDogId != null && resolvedDogId.isNotEmpty && healthItems.isNotEmpty) {
+            for (final rawItem in healthItems) {
+              if (rawItem is! Map) continue;
+              final item = Map<String, dynamic>.from(rawItem);
+              final rawCat = (item['record_type'] ?? item['category'] ?? 'ofa_clearance').toString().trim().toLowerCase();
+              final recordType = switch (rawCat) {
+                'ofa_clearance' || 'ofa' || 'chic' => 'ofa_clearance',
+                'dna_panel' || 'dna' || 'genetic' => 'dna_panel',
+                'vaccine' || 'vaccines' || 'titer' => 'vaccine',
+                _ => 'vet_exam',
+              };
+              final title = (item['title'] ?? 'Health Record').toString().trim();
+              final resultVal = (item['result_or_status'] ?? item['result_value'] ?? '').toString().trim();
+              final certNum = (item['cert_number'] ?? item['registry_number'] ?? payload['chic_number'] ?? '').toString().trim();
+              final adminDate = (item['administered_date'] ?? item['recorded_date'] ?? DateTime.now().toIso8601String().substring(0, 10)).toString().trim();
+              final dueDate = (item['next_due_date'] ?? item['expires_date'] ?? '').toString().trim();
+              final provider = (item['provider_name'] ?? '').toString().trim();
+              final extraNote = (item['notes'] ?? '').toString().trim();
+              final parts = <String>[
+                if (extraNote.isNotEmpty) extraNote,
+                if (provider.isNotEmpty) 'Provider: $provider',
+                'Imported from $sourceSys ($sourceRef) at $importedAt',
+              ];
+
+              await _api.createHealthRecord({
+                'dog_id': resolvedDogId,
+                'record_type': recordType,
+                'title': title.isEmpty ? 'Health Record' : title,
+                'result_or_status': resultVal,
+                'cert_number': certNum,
+                'administered_date': adminDate,
+                'next_due_date': dueDate,
+                'notes': parts.join('\n'),
+                'source_system': sourceSys,
+                'source_reference': sourceRef,
+                'imported_at': importedAt,
+              });
+            }
+            if (mounted) {
+              setState(() {
+                _healthFocusDogId = resolvedDogId;
+                _healthRefreshCounter++;
+              });
             }
           }
-
+          
           await _loadRosterFromSupabase();
           messenger.showSnackBar(
             SnackBar(content: Text('Imported & saved with provenance from $sourceSys!')),
@@ -733,6 +763,23 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             currentTier: _currentTier,
             dogs: _dogs,
             onRequestUpgrade: _openSubscriptionSheet,
+            refreshCounter: _healthRefreshCounter,
+            focusDogId: _healthFocusDogId,
+            onOpenHeatTracker: (dogDyn) {
+              DogProfile? matched;
+              if (dogDyn is DogProfile) {
+                matched = dogDyn;
+              } else if (dogDyn is Map) {
+                final id = (dogDyn['id'] ?? '').toString();
+                for (final d in _dogs) {
+                  if (d.id == id) {
+                    matched = d;
+                    break;
+                  }
+                }
+              }
+              _openHeatTrackerSheet(matched);
+            },
           ),
           KennelView(
             api: _api,

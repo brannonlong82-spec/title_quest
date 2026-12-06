@@ -27,6 +27,10 @@ memoryLogs  = []models.ShowLog{}
 memoryUsers = map[string]models.User{} // keyed by lowercase email
 )
 
+func isBetaTierEnabled() bool {
+v := strings.ToLower(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")))
+return v == "" || v == "1" || v == "true" || v == "yes"
+}
 func main() {
 	_ = godotenv.Load()
 ctx := context.Background()
@@ -331,7 +335,7 @@ registerTrialRoutes(mux)
 	registerOCRRoutes(mux)
 	registerSocialAndCanvaRoutes(mux)
 	registerRegistryImportRoutes(mux)
-	registerHeatTrackerRoutes(mux)
+	registerHeatTrackerRoutes(mux, repo)
 	registerLitterBuyerRoutes(mux)
 	registerPasswordResetRoutes(mux, repo)
 	registerDogRoutes(mux, repo)

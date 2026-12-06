@@ -213,7 +213,16 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                   final result = (rec['result_or_status'] ?? '—').toString();
                   final cert = (rec['cert_number'] ?? '—').toString();
                   final due = (rec['next_due_date'] ?? '—').toString();
-                  final notes = (rec['notes'] ?? '').toString().replaceAll('\n', ' • ');
+                  final rawNotes = (rec['notes'] ?? '').toString().replaceAll('\n', ' • ').trim();
+                  final srcSys = (rec['source_system'] ?? '').toString().trim();
+                  final srcRef = (rec['source_reference'] ?? '').toString().trim();
+                  final admDate = (rec['administered_date'] ?? '').toString().trim();
+                  final metaParts = <String>[
+                    if (admDate.isNotEmpty) 'Date: $admDate',
+                    if (rawNotes.isNotEmpty) rawNotes,
+                    if (srcSys.isNotEmpty || srcRef.isNotEmpty) 'Source: $srcSys' + (srcRef.isNotEmpty ? ' ($srcRef)' : ''),
+                  ];
+                  final notes = metaParts.join(' • ');
                   return [
                     title,
                     result.isEmpty ? '—' : result,
