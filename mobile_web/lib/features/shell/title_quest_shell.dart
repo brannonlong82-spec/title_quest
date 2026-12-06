@@ -42,6 +42,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
 
   int _tabIndex = 0;
   int _selectedDogIdx = 0;
+  int _healthRefreshCounter = 0;
+  String? _healthFocusDogId;
   int? _trialsFocusDogIdx;
   int _trialsFocusTrigger = 0;
 
@@ -414,42 +416,89 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             final baseMap = idx >= 0 ? _dogs[idx].toJson() : <String, dynamic>{};
             final merged = <String, dynamic>{...baseMap};
             payload.forEach((k, v) {
-              if (v != null && v.toString().trim().isNotEmpty) {
-                merged[k] = v;
+              if (v is String && v.trim().isNotEmpty) {
+                merged[k] = v.trim();
               }
             });
             await _api.updateDog(savedDogId, merged);
           }
 
           if (savedDogId.isNotEmpty) {
-            final healthTitle = (payload['health_title'] ?? '').toString().trim();
-            if (healthTitle.isNotEmpty) {
-              await _api.createHealthRecord(<String, dynamic>{
-                'dog_id': savedDogId,
-                'record_type': 'ofa_clearance',
-                'title': healthTitle,
-                'result_or_status': (payload['health_result'] ?? '').toString().trim(),
-                'cert_number': (payload['health_registry_number'] ?? '').toString().trim(),
-                'administered_date': DateTime.now().toIso8601String().substring(0, 10),
-                'notes': (payload['progesterone_notes'] ?? payload['notes'] ?? '').toString().trim(),
+            try {
+              await _api.updateDogExtras(savedDogId, <String, dynamic>{
+                if ((payload['color'] ?? '').toString().trim().isNotEmpty) 'color': payload['color'],
+                if (payload['extra_registries'] is List) 'extra_registries': payload['extra_registries'],
+                if (payload['owners'] is List) 'owners': payload['owners'],
+                if (payload['heat_notes'] is List) 'heat_notes': payload['heat_notes'],
               });
+            } catch (_) {}
+
+            final rawHealthList = (payload['health_entries'] as List?) ?? const [];
+            int savedHealthCount = 0;
+            for (final rawH in rawHealthList) {
+              if (rawH is Map) {
+                final hTitle = (rawH['title'] ?? '').toString().trim();
+                final hResult = (rawH['result_value'] ?? '').toString().trim();
+                final hReg = (rawH['registry_number'] ?? '').toString().trim();
+                if (hTitle.isEmpty && hResult.isEmpty && hReg.isEmpty) continue;
+                final hDate = (rawH['recorded_date'] ?? '').toString().trim();
+                await _api.createHealthRecord(<String, dynamic>{
+                  'dog_id': savedDogId,
+                  'record_type': (rawH['category'] ?? 'ofa_clearance').toString(),
+                  'title': hTitle.isNotEmpty ? hTitle : 'Health / Clearance Exam',
+                  'result_or_status': hResult,
+                  'cert_number': hReg,
+                  'administered_date': hDate.isNotEmpty
+                      ? hDate
+                      : DateTime.now().toIso8601String().substring(0, 10),
+                  'notes': (payload['progesterone_notes'] ?? payload['notes'] ?? '').toString().trim(),
+                });
+                savedHealthCount++;
+              }
             }
 
-            final eventName = (payload['event_name'] ?? '').toString().trim();
-            if (eventName.isNotEmpty) {
-              final parsedPts = int.tryParse((payload['points_or_legs'] ?? '').toString().trim()) ?? 0;
-              await _api.createShowLog(<String, dynamic>{
-                'dog_id': savedDogId,
-                'event_name': eventName,
-                'sport': 'conformation',
-                'class_name': (payload['class_name'] ?? 'Regular Class').toString().trim(),
-                'outcome': 'winners',
-                'points_earned': parsedPts,
-                'is_major': parsedPts >= 3,
-                'judge_name': (payload['judge_name'] ?? 'AKC Judge').toString().trim(),
-                'notes': (payload['notes'] ?? '').toString().trim(),
-              });
+            final rawTitleList = (payload['title_entries'] as List?) ?? const [];
+            int savedTitleCount = 0;
+            for (final rawT in rawTitleList) {
+              if (rawT is Map) {
+                final evName = (rawT['event_name'] ?? '').toString().trim();
+                final clsName = (rawT['class_name'] ?? '').toString().trim();
+                final rawPts = (rawT['points_or_legs'] ?? '').toString().trim();
+                if (evName.isEmpty && clsName.isEmpty && rawPts.isEmpty) continue;
+                final sport = (rawT['sport'] ?? 'conformation').toString().trim();
+                final parsedPts = int.tryParse(rawPts) ?? (sport == 'conformation' ? 0 : 1);
+                final parsedScore = double.tryParse(rawPts) ?? 0.0;
+                final evDate = (rawT['event_date'] ?? '').toString().trim();
+                await _api.createShowLog(<String, dynamic>{
+                  'dog_id': savedDogId,
+                  'event_name': evName.isNotEmpty ? evName : 'AKC Event',
+                  if (evDate.isNotEmpty) 'event_date': evDate,
+                  'sport': sport,
+                  'class_name': clsName.isNotEmpty ? clsName : 'Regular Class',
+                  'outcome': sport == 'conformation' ? 'winners' : 'q',
+                  'score': parsedScore,
+                  'points_earned': parsedPts,
+                  'is_major': sport == 'conformation' && parsedPts >= 3,
+                  'judge_name': (rawT['judge_name'] ?? '').toString().trim().isNotEmpty
+                      ? (rawT['judge_name'] ?? '').toString().trim()
+                      : 'AKC Judge',
+                  'notes': (payload['notes'] ?? '').toString().trim(),
+                });
+                savedTitleCount++;
+              }
             }
+
+            await _loadRosterFromSupabase();
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Saved profile data'
+                  '${savedTitleCount > 0 ? " • $savedTitleCount event(s)" : ""}'
+                  '${savedHealthCount > 0 ? " • $savedHealthCount health record(s)" : ""}!',
+                ),
+              ),
+            );
+            return;
           }
 
           await _loadRosterFromSupabase();

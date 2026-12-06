@@ -12,6 +12,8 @@ class HealthRecordsTab extends StatefulWidget {
   final String currentTier;
   final List<dynamic> dogs;
   final VoidCallback onRequestUpgrade;
+  final int refreshCounter;
+  final String? focusDogId;
 
   const HealthRecordsTab({
     super.key,
@@ -19,6 +21,8 @@ class HealthRecordsTab extends StatefulWidget {
     required this.currentTier,
     required this.dogs,
     required this.onRequestUpgrade,
+    this.refreshCounter = 0,
+    this.focusDogId,
   });
 
   @override
@@ -96,8 +100,21 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   @override
   void didUpdateWidget(covariant HealthRecordsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_selectedDogId.isEmpty && widget.dogs.isNotEmpty) {
+    bool shouldReload = false;
+    final focusId = (widget.focusDogId ?? '').trim();
+    if (focusId.isNotEmpty &&
+        focusId != oldWidget.focusDogId &&
+        widget.dogs.any((d) => _dogIdOf(d) == focusId)) {
+      _selectedDogId = focusId;
+      shouldReload = true;
+    } else if (_selectedDogId.isEmpty && widget.dogs.isNotEmpty) {
       _selectedDogId = _dogIdOf(widget.dogs.first);
+      shouldReload = true;
+    }
+    if (widget.refreshCounter != oldWidget.refreshCounter) {
+      shouldReload = true;
+    }
+    if (shouldReload) {
       _loadRecords();
     }
   }
