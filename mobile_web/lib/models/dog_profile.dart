@@ -2,18 +2,36 @@ import '../core/api_client.dart';
 
 int maxDogsForSubscriptionTier(String tier) {
   switch (tier.toLowerCase().trim()) {
+    case 'basic':
+    case 'trial':
+    case 'free':
+      return 1;
     case 'silver':
-      return 4;
+      return 3;
     case 'gold':
     case 'beta':
     case 'lifetime_gold':
       return 9999;
-    case 'trial':
-      return 2;
-    case 'basic':
-    case 'free':
     default:
       return 1;
+  }
+}
+
+int monthlyFileImportLimitForTier(String tier) {
+  switch (tier.toLowerCase().trim()) {
+    case 'basic':
+    case 'trial':
+    case 'free':
+      return 25;
+    case 'silver':
+      return 75;
+    case 'beta':
+      return 250;
+    case 'gold':
+    case 'lifetime_gold':
+      return 9999;
+    default:
+      return 25;
   }
 }
 

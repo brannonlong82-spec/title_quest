@@ -90,8 +90,19 @@ return dogs
 }
 
 func maxDogsForTier(tier string) int {
-if strings.EqualFold(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")), "true") {
+switch strings.ToLower(strings.TrimSpace(tier)) {
+case "basic":
+return 1
+case "silver":
+return 3
+case "gold", "beta", "lifetime_gold":
 return 9999
+case "trial", "free":
+// Trial/free aligns with chosen tier; defaults to Basic (1) if unspecified
+return 1
+default:
+return 1
+}
 }
 switch strings.ToLower(strings.TrimSpace(tier)) {
 case "beta", "lifetime_gold", "gold":
@@ -179,6 +190,7 @@ if err == nil {
 userTier := "free"
 if uid, parseErr := uuid.Parse(userID); parseErr == nil {
 if u, uErr := repo.GetUserByID(r.Context(), uid); uErr == nil && u.Tier != "" {
+					
 userTier = u.Tier
 }
 }
