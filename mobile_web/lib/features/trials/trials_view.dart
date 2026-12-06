@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import 'events_calendar_view.dart';
 import 'show_day_live_tab.dart';
 import 'trial_event_card.dart';
 import 'trials_search_toolbar.dart';
@@ -200,6 +201,95 @@ class _TrialsViewState extends State<TrialsView> {
       }
     }
     return matched;
+  }
+
+  Future<void> _showAddEventFromUrlDialog() async {
+    final urlCtrl = TextEditingController();
+    bool submitting = false;
+    String? errMsg;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Add Event From Website'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste a trial, premium, or club page URL and AI will create an event card for you.',
+                style: TextStyle(fontSize: 12.5, color: Colors.blueGrey),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: urlCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Event Website URL (https://...)',
+                  hintText: 'https://...',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              if (errMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(errMsg!, style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton.icon(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final raw = urlCtrl.text.trim();
+                      if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+                        setDlgState(() => errMsg = 'Enter a valid http:// or https:// link.');
+                        return;
+                      }
+                      setDlgState(() {
+                        submitting = true;
+                        errMsg = null;
+                      });
+                      try {
+                        final res = await widget.api.postJson('/trials/from-url', {
+                          'url': raw,
+                          'origin_location': _originCtrl.text.trim(),
+                          'state': _selectedState,
+                        });
+                        final ev = (res['event'] as Map?)?.cast<String, dynamic>();
+                        if (ev != null && mounted) {
+                          setState(() {
+                            _events = [ev, ..._events];
+                          });
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Added "${ev?['title'] ?? 'Event'}" from URL')),
+                          );
+                        }
+                      } catch (e) {
+                        setDlgState(() {
+                          submitting = false;
+                          errMsg = 'Could not create event from URL: $e';
+                        });
+                      }
+                    },
+              icon: submitting
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.auto_awesome, size: 16),
+              label: Text(submitting ? 'Creating...' : 'Create Event'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<JsonObj> _serializeDogsForAI() {

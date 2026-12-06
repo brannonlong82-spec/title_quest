@@ -3,7 +3,7 @@ package main
 import (
 "bytes"
 "context"
-"encoding/json"
+"encoding/json"`n`t"net/url"
 "fmt"
 "io"
 "net/http"
@@ -597,5 +597,213 @@ trialsMu.Unlock()
 
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(item)
+})
+}
+type trialFromURLRequest struct {
+URL            string `json:"url"`
+OriginLocation string `json:"origin_location"`
+State          string `json:"state"`
+Sport          string `json:"sport"`
+}
+
+func stripHTMLToText(rawHTML string) string {
+noScript := rawHTML
+for _, tag := range []string{"script", "style", "noscript"} {
+lower := strings.ToLower(noScript)
+for {
+start := strings.Index(lower, "<"+tag)
+if start < 0 {
+break
+}
+end := strings.Index(lower[start:], "</"+tag+">")
+if end < 0 {
+noScript = noScript[:start]
+break
+}
+noScript = noScript[:start] + " " + noScript[start+end+len(tag)+3:]
+lower = strings.ToLower(noScript)
+}
+}
+var b strings.Builder
+inTag := false
+for _, r := range noScript {
+switch r {
+case '<':
+inTag = true
+b.WriteRune(' ')
+case '>':
+inTag = false
+b.WriteRune(' ')
+default:
+if !inTag {
+b.WriteRune(r)
+}
+}
+}
+cleaned := strings.Join(strings.Fields(b.String()), " ")
+if len(cleaned) > 6000 {
+cleaned = cleaned[:6000]
+}
+return cleaned
+}
+
+func extractEventFromURLWithGemini(ctx context.Context, apiKey, targetURL, pageSnippet, hintState, hintSport string) (*TrialEvent, error) {
+model := readEnvValue("GEMINI_MODEL")
+if model == "" {
+model = "gemini-2.5-flash"
+}
+prompt := fmt.Sprintf(`Extract dog show / trial event details from this URL and page text.
+URL: %s
+State Hint: %s
+Sport Hint: %s
+Page Text: %s
+
+Return ONLY valid JSON with keys:
+title, host_club, city_state, state, date_range, closes_in, registration_site, registration_url, sports_offered (array of strings), judges (array of strings), is_major_cluster (bool), ai_match_reason.`, targetURL, hintState, hintSport, pageSnippet)
+
+payload := map[string]any{
+"contents": []map[string]any{
+{"parts": []map[string]any{{"text": prompt}}},
+},
+"generationConfig": map[string]any{
+"responseMimeType": "application/json",
+},
+}
+rawBody, err := json.Marshal(payload)
+if err != nil {
+return nil, err
+}
+endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
+req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+if err != nil {
+return nil, err
+}
+req.Header.Set("Content-Type", "application/json")
+
+client := &http.Client{Timeout: 20 * time.Second}
+resp, err := client.Do(req)
+if err != nil {
+return nil, err
+}
+defer resp.Body.Close()
+if resp.StatusCode != http.StatusOK {
+return nil, fmt.Errorf("gemini status %d", resp.StatusCode)
+}
+var gemResp struct {
+Candidates []struct {
+Content struct {
+Parts []struct {
+Text string `json:"text"`
+} `json:"parts"`
+} `json:"content"`
+} `json:"candidates"`
+}
+if err := json.NewDecoder(resp.Body).Decode(&gemResp); err != nil {
+return nil, err
+}
+if len(gemResp.Candidates) == 0 || len(gemResp.Candidates[0].Content.Parts) == 0 {
+return nil, fmt.Errorf("empty gemini response")
+}
+text := strings.TrimSpace(gemResp.Candidates[0].Content.Parts[0].Text)
+text = strings.TrimPrefix(text, "```json")
+text = strings.TrimPrefix(text, "```")
+text = strings.TrimSuffix(text, "```")
+text = strings.TrimSpace(text)
+
+var ev TrialEvent
+if err := json.Unmarshal([]byte(text), &ev); err != nil {
+return nil, err
+}
+if strings.TrimSpace(ev.Title) == "" {
+return nil, fmt.Errorf("missing extracted title")
+}
+if strings.TrimSpace(ev.RegistrationURL) == "" {
+ev.RegistrationURL = targetURL
+}
+if strings.TrimSpace(ev.RegistrationSite) == "" {
+ev.RegistrationSite = detectRegSite(ev.RegistrationURL)
+}
+if ev.ID == "" {
+ev.ID = fmt.Sprintf("url-%d", time.Now().UnixMilli())
+}
+ev.DataSource = "user_url_ai"
+if ev.AIMatchReason == "" {
+ev.AIMatchReason = "Created from user-supplied event link."
+}
+return &ev, nil
+}
+
+func registerTrialFromURLRoute(mux *http.ServeMux) {
+mux.HandleFunc("POST /api/v1/trials/from-url", func(w http.ResponseWriter, r *http.Request) {
+var req trialFromURLRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+http.Error(w, "invalid request body", http.StatusBadRequest)
+return
+}
+rawURL := strings.TrimSpace(req.URL)
+parsed, err := url.ParseRequestURI(rawURL)
+if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+http.Error(w, "please provide a valid http or https event URL", http.StatusBadRequest)
+return
+}
+
+snippet := ""
+fetchCtx, fetchCancel := context.WithTimeout(r.Context(), 8*time.Second)
+defer fetchCancel()
+httpClient := &http.Client{Timeout: 8 * time.Second}
+if pageReq, pErr := http.NewRequestWithContext(fetchCtx, http.MethodGet, rawURL, nil); pErr == nil {
+pageReq.Header.Set("User-Agent", "TitleQuestBot/1.0 (+[https://titlequest.app](https://titlequest.app))")
+if pageResp, doErr := httpClient.Do(pageReq); doErr == nil {
+defer pageResp.Body.Close()
+limited := io.LimitReader(pageResp.Body, 1<<20)
+if b, rErr := io.ReadAll(limited); rErr == nil {
+snippet = stripHTMLToText(string(b))
+}
+}
+}
+
+var created *TrialEvent
+if apiKey := resolveGeminiAPIKey(); apiKey != "" {
+aiCtx, aiCancel := context.WithTimeout(r.Context(), 22*time.Second)
+defer aiCancel()
+if extracted, aiErr := extractEventFromURLWithGemini(aiCtx, apiKey, rawURL, snippet, req.State, req.Sport); aiErr == nil && extracted != nil {
+created = extracted
+}
+}
+
+if created == nil {
+host := strings.TrimPrefix(strings.ToLower(parsed.Host), "www.")
+sports := []string{"conformation", "agility", "rally", "obedience", "scent_work"}
+if strings.TrimSpace(req.Sport) != "" {
+sports = []string{strings.TrimSpace(req.Sport)}
+}
+cityState := strings.TrimSpace(req.OriginLocation)
+if cityState == "" && strings.TrimSpace(req.State) != "" {
+cityState = strings.ToUpper(strings.TrimSpace(req.State))
+}
+if cityState == "" {
+cityState = "Check Premium"
+}
+created = &TrialEvent{
+ID:               fmt.Sprintf("url-%d", time.Now().UnixMilli()),
+Title:            fmt.Sprintf("Trial Event (%s)", host),
+HostClub:         host,
+CityState:        cityState,
+State:            strings.ToUpper(strings.TrimSpace(req.State)),
+DateRange:        "Check Event Page",
+ClosesIn:         "Check Premium / Entry Status",
+SportsOffered:    sports,
+NeededForDogs:    []string{},
+AIMatchReason:    "Draft created from pasted event link — review and edit details as needed.",
+RegistrationSite: detectRegSite(rawURL),
+RegistrationURL:  rawURL,
+DataSource:       "user_url_draft",
+}
+}
+
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(map[string]any{
+"event": created,
+})
 })
 }
