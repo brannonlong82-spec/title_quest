@@ -18,7 +18,6 @@ class _TitleEntryDraft {
 
   _TitleEntryDraft({
     required this.uid,
-    this.sport = 'conformation',
     String eventName = '',
     String eventDate = '',
     String className = '',
@@ -63,7 +62,6 @@ class _HealthEntryDraft {
 
   _HealthEntryDraft({
     required this.uid,
-    this.category = 'ofa_clearance',
     String title = '',
     String result = '',
     String regNum = '',

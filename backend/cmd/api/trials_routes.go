@@ -3,7 +3,8 @@ package main
 import (
 "bytes"
 "context"
-"encoding/json"`n`t"net/url"
+"encoding/json"
+	"net/url"
 "fmt"
 "io"
 "net/http"
