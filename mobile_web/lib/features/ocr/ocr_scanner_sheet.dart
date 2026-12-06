@@ -268,16 +268,30 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
         if (input.isNotEmpty) input,
       ].join('\n');
 
-      debugPrint('[OCR_CLIENT] sending mode= file= mime= rawLen= b64Len=');
+      final String? b64Payload = (_importedBytes != null && _importedBytes!.isNotEmpty)
+          ? base64Encode(_importedBytes!)
+          : null;
+      final int sendB64Len = b64Payload?.length ?? 0;
+      debugPrint('[OCR_CLIENT] sending mode=$_importMode file=$_importedFileName mime=$_importedMimeType rawLen=${combinedText.length} b64Len=$sendB64Len');
       final res = await widget.api.submitOcrScan(
         userKey: widget.userKey,
         tier: widget.currentTier,
         rawText: combinedText,
+        imageBase64: b64Payload,
+        mimeType: _importedMimeType,
       );
 
       final Map<String, dynamic> parsed =
           (res['parsed'] as Map<String, dynamic>?) ?? <String, dynamic>{};
-      debugPrint('[OCR_CLIENT] response keys= extractedLen= warning= parsed=');
+      final String respKeys = res.keys.join(',');
+      final int respExtLen = (res['extracted_text'] ?? '').toString().length;
+      final String respWarn = (res['vision_warning'] ?? '').toString();
+      debugPrint('[OCR_CLIENT] response keys=$respKeys extractedLen=$respExtLen warning=$respWarn parsed=$parsed');
+      if (respWarn.isNotEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('OCR Vision Warning: $respWarn')),
+        );
+      }
       final extractedText = (res['extracted_text'] ?? '').toString().trim();
       if (extractedText.isNotEmpty && _textCtrl.text.trim().isEmpty) {
         _textCtrl.text = extractedText;
