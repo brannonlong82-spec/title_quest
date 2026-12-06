@@ -23,14 +23,15 @@ return val != "false" && val != "0" // Enabled by default during beta phase
 
 func maxDogsForTier(tier string) int {
 switch strings.ToLower(strings.TrimSpace(tier)) {
-case "basic", "trial", "free":
-return 1
+case "beta", "lifetime_gold", "gold":
+return 9999
 case "silver":
 return 4
-case "beta", "gold", "lifetime_gold":
-return 9999
+case "basic", "trial", "free":
+return 2
 default:
-return 1
+return 9999
+}
 }
 }
 
