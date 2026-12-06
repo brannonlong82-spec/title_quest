@@ -461,6 +461,19 @@ json.NewEncoder(w).Encode(out)
 })
 
 mux.HandleFunc("POST /api/v1/trials/ai-discover", func(w http.ResponseWriter, r *http.Request) {
+defer func() {
+if rec := recover(); rec != nil {
+log.Printf("panic recovered in POST /api/v1/trials/ai-discover: %v", rec)
+fallback := filterEventsLocal(seedEvents, "", "", 0)
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(map[string]any{
+"ai_powered":        false,
+"status_message":    "AI discovery recovered cleanly; showing local schedule results",
+"events":            fallback,
+"grounding_sources": []GroundingSource{},
+})
+}
+}()
 var req AIDiscoverRequest
 if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 http.Error(w, "invalid request body", http.StatusBadRequest)
