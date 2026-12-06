@@ -365,6 +365,20 @@ Judges:          []string{},
 }
 
 func (r *Repository) DeleteDogForUser(ctx context.Context, userID, dogID string) error {
+	if snap, ok := r.getDogSnapshotForUser(ctx, userID, dogID); ok {
+		_ = r.RecordDogChange(ctx, DogChangeLogEntry{
+			DogID:           dogID,
+			ChangedByUserID: strings.TrimSpace(userID),
+			ChangedByLabel:  "user",
+			ActionType:      "deleted",
+			Category:        "identification",
+			FieldName:       "dog_profile",
+			FieldLabel:      "Dog Profile",
+			OldValue:        snap.CallName,
+			NewValue:        "",
+			SourceSystem:    "manual",
+		})
+	}
 tag, err := r.pool.Exec(ctx, `
 DELETE FROM dogs
 WHERE id = $1::uuid

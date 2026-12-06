@@ -16,12 +16,14 @@ class DogFormSheet extends StatefulWidget {
   final JsonObj? existingDog;
   final Future<void> Function(JsonObj payload) onSave;
   final Future<void> Function()? onDelete;
+  final VoidCallback? onOpenHistory;
 
   const DogFormSheet({
     super.key,
     this.existingDog,
     required this.onSave,
     this.onDelete,
+    this.onOpenHistory,
   });
 
   @override
@@ -836,6 +838,14 @@ class _DogFormSheetState extends State<DogFormSheet> {
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : Text(isEdit ? 'Save Changes' : 'Add Dog to My Team'),
               ),
+              if (isEdit && widget.onOpenHistory != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: widget.onOpenHistory,
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('View Change History'),
+                ),
+              ],
               if (isEdit && widget.onDelete != null) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(

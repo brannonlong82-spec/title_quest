@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import 'event_title_eligibility.dart';
+import 'event_title_picker_sheet.dart';
 import 'show_day_live_tab.dart';
 import 'trial_event_card.dart';
 import 'trials_search_toolbar.dart';
@@ -253,6 +255,7 @@ class _TrialsViewState extends State<TrialsView> {
     }
     return alerts;
   }
+
 
   Future<void> _openRegistrationLink(JsonObj ev) async {
     final rawUrl = (ev['registration_url'] ?? 'https://webapps.akc.org/event-search/').toString().trim();

@@ -20,6 +20,7 @@ class MyTeamView extends StatelessWidget {
   final VoidCallback onOpenSubscription;
   final ValueChanged<int> onSelectDogForRoadmap;
   final ValueChanged<DogProfile> onEditDog;
+  final ValueChanged<DogProfile>? onOpenDogHistory;
   final ValueChanged<int> onQuickLogDog;
   final ValueChanged<DogProfile>? onOpenHeatTracker;
 
@@ -35,6 +36,7 @@ class MyTeamView extends StatelessWidget {
     required this.onOpenSubscription,
     required this.onSelectDogForRoadmap,
     required this.onEditDog,
+    this.onOpenDogHistory,
     required this.onQuickLogDog,
     this.onOpenHeatTracker,
   });
@@ -1049,6 +1051,7 @@ class MyTeamView extends StatelessWidget {
                           InkWell(
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => onEditDog(d),
+                              onLongPress: onOpenDogHistory == null ? null : () => onOpenDogHistory!(d),
                             child: const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 3, vertical: 4),
                               child: Row(

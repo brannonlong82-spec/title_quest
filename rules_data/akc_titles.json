@@ -1,309 +1,585 @@
 [
-  {
-    "organization": "AKC",
-    "sport": "conformation",
-    "code": "CH",
-    "name": "Champion",
-    "is_prefix": true,
-    "prerequisite_code": null,
-    "requirements": {
-      "points_required": 15,
-      "majors_required": 2,
-      "min_unique_judges": 3,
-      "min_major_judges": 2
+    {
+        "organization":  "AKC",
+        "sport":  "conformation",
+        "code":  "CH",
+        "name":  "Champion",
+        "is_prefix":  true,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "points_required":  15,
+                             "majors_required":  2,
+                             "min_unique_judges":  3,
+                             "min_major_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "conformation",
+        "code":  "GCH",
+        "name":  "Grand Champion",
+        "is_prefix":  true,
+        "prerequisite_code":  "CH",
+        "requirements":  {
+                             "points_required":  25,
+                             "majors_required":  3,
+                             "min_unique_judges":  3,
+                             "min_major_judges":  3,
+                             "must_defeat_ch_count":  1
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "conformation",
+        "code":  "GCHB",
+        "name":  "Grand Champion Bronze",
+        "is_prefix":  true,
+        "prerequisite_code":  "GCH",
+        "requirements":  {
+                             "points_required":  100
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "agility",
+        "code":  "NA",
+        "name":  "Novice Agility",
+        "is_prefix":  false,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  85,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "agility",
+        "code":  "OA",
+        "name":  "Open Agility",
+        "is_prefix":  false,
+        "prerequisite_code":  "NA",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  85,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "agility",
+        "code":  "AX",
+        "name":  "Agility Excellent",
+        "is_prefix":  false,
+        "prerequisite_code":  "OA",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  100,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "agility",
+        "code":  "MX",
+        "name":  "Master Agility Excellent",
+        "is_prefix":  false,
+        "prerequisite_code":  "AX",
+        "requirements":  {
+                             "legs_required":  10,
+                             "min_score":  100
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "agility",
+        "code":  "MACH",
+        "name":  "Master Agility Champion",
+        "is_prefix":  true,
+        "prerequisite_code":  "MX",
+        "requirements":  {
+                             "double_qs_required":  20,
+                             "speed_points_required":  750
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "rally",
+        "code":  "RN",
+        "name":  "Rally Novice",
+        "is_prefix":  false,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  70,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "rally",
+        "code":  "RA",
+        "name":  "Rally Advanced",
+        "is_prefix":  false,
+        "prerequisite_code":  "RN",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  70,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "rally",
+        "code":  "RE",
+        "name":  "Rally Excellent",
+        "is_prefix":  false,
+        "prerequisite_code":  "RA",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  70,
+                             "min_unique_judges":  2
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "rally",
+        "code":  "RM",
+        "name":  "Rally Master",
+        "is_prefix":  false,
+        "prerequisite_code":  "RE",
+        "requirements":  {
+                             "legs_required":  10,
+                             "min_score":  70
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "rally",
+        "code":  "RACH",
+        "name":  "Rally Champion",
+        "is_prefix":  true,
+        "prerequisite_code":  "RM",
+        "requirements":  {
+                             "triple_qs_required":  20,
+                             "championship_points_required":  300
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "obedience",
+        "code":  "CD",
+        "name":  "Companion Dog",
+        "is_prefix":  false,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  170,
+                             "min_unique_judges":  3
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "obedience",
+        "code":  "CDX",
+        "name":  "Companion Dog Excellent",
+        "is_prefix":  false,
+        "prerequisite_code":  "CD",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  170,
+                             "min_unique_judges":  3
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "obedience",
+        "code":  "UD",
+        "name":  "Utility Dog",
+        "is_prefix":  false,
+        "prerequisite_code":  "CDX",
+        "requirements":  {
+                             "legs_required":  3,
+                             "min_score":  170,
+                             "min_unique_judges":  3
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "fast_cat",
+        "code":  "BCAT",
+        "name":  "Basic Coursing Ability Test",
+        "is_prefix":  false,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "points_required":  150
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "fast_cat",
+        "code":  "DCAT",
+        "name":  "Double Coursing Ability Test",
+        "is_prefix":  false,
+        "prerequisite_code":  "BCAT",
+        "requirements":  {
+                             "points_required":  500
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "fast_cat",
+        "code":  "FCAT",
+        "name":  "Fast Coursing Ability Test",
+        "is_prefix":  false,
+        "prerequisite_code":  "DCAT",
+        "requirements":  {
+                             "points_required":  1000
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "therapy",
+        "code":  "THD",
+        "name":  "AKC Therapy Dog",
+        "is_prefix":  false,
+        "prerequisite_code":  null,
+        "requirements":  {
+                             "visits_required":  50
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "therapy",
+        "code":  "THDA",
+        "name":  "AKC Therapy Dog Advanced",
+        "is_prefix":  false,
+        "prerequisite_code":  "THD",
+        "requirements":  {
+                             "visits_required":  100
+                         }
+    },
+    {
+        "organization":  "AKC",
+        "sport":  "therapy",
+        "code":  "THDD",
+        "name":  "AKC Therapy Dog Distinguished",
+        "is_prefix":  false,
+        "prerequisite_code":  "THDA",
+        "requirements":  {
+                             "visits_required":  400
+                         }
+    },
+    {
+        "name":  "Scent Work Container Novice",
+        "description":  "3 qualifying runs in Container Novice under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  null,
+        "category":  "element",
+        "level":  "novice",
+        "sport":  "scent_work",
+        "code":  "SCN",
+        "element":  "container",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Container Advanced",
+        "description":  "Requires SCN; 3 qualifying runs in Container Advanced under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SCN",
+        "category":  "element",
+        "level":  "advanced",
+        "sport":  "scent_work",
+        "code":  "SCA",
+        "element":  "container",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Container Excellent",
+        "description":  "Requires SCA; 3 qualifying runs in Container Excellent under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SCA",
+        "category":  "element",
+        "level":  "excellent",
+        "sport":  "scent_work",
+        "code":  "SCE",
+        "element":  "container",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Container Master",
+        "description":  "Requires SCE; 3 qualifying runs in Container Master under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SCE",
+        "category":  "element",
+        "level":  "master",
+        "sport":  "scent_work",
+        "code":  "SCM",
+        "element":  "container",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Interior Novice",
+        "description":  "3 qualifying runs in Interior Novice under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  null,
+        "category":  "element",
+        "level":  "novice",
+        "sport":  "scent_work",
+        "code":  "SIN",
+        "element":  "interior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Interior Advanced",
+        "description":  "Requires SIN; 3 qualifying runs in Interior Advanced under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SIN",
+        "category":  "element",
+        "level":  "advanced",
+        "sport":  "scent_work",
+        "code":  "SIA",
+        "element":  "interior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Interior Excellent",
+        "description":  "Requires SIA; 3 qualifying runs in Interior Excellent under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SIA",
+        "category":  "element",
+        "level":  "excellent",
+        "sport":  "scent_work",
+        "code":  "SIE",
+        "element":  "interior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Interior Master",
+        "description":  "Requires SIE; 3 qualifying runs in Interior Master under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SIE",
+        "category":  "element",
+        "level":  "master",
+        "sport":  "scent_work",
+        "code":  "SIM",
+        "element":  "interior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Exterior Novice",
+        "description":  "3 qualifying runs in Exterior Novice under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  null,
+        "category":  "element",
+        "level":  "novice",
+        "sport":  "scent_work",
+        "code":  "SEN",
+        "element":  "exterior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Exterior Advanced",
+        "description":  "Requires SEN; 3 qualifying runs in Exterior Advanced under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SEN",
+        "category":  "element",
+        "level":  "advanced",
+        "sport":  "scent_work",
+        "code":  "SEA",
+        "element":  "exterior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Exterior Excellent",
+        "description":  "Requires SEA; 3 qualifying runs in Exterior Excellent under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SEA",
+        "category":  "element",
+        "level":  "excellent",
+        "sport":  "scent_work",
+        "code":  "SEE",
+        "element":  "exterior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Exterior Master",
+        "description":  "Requires SEE; 3 qualifying runs in Exterior Master under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SEE",
+        "category":  "element",
+        "level":  "master",
+        "sport":  "scent_work",
+        "code":  "SEM",
+        "element":  "exterior",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Buried Novice",
+        "description":  "3 qualifying runs in Buried Novice under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  null,
+        "category":  "element",
+        "level":  "novice",
+        "sport":  "scent_work",
+        "code":  "SBN",
+        "element":  "buried",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Buried Advanced",
+        "description":  "Requires SBN; 3 qualifying runs in Buried Advanced under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SBN",
+        "category":  "element",
+        "level":  "advanced",
+        "sport":  "scent_work",
+        "code":  "SBA",
+        "element":  "buried",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Buried Excellent",
+        "description":  "Requires SBA; 3 qualifying runs in Buried Excellent under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SBA",
+        "category":  "element",
+        "level":  "excellent",
+        "sport":  "scent_work",
+        "code":  "SBE",
+        "element":  "buried",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Buried Master",
+        "description":  "Requires SBE; 3 qualifying runs in Buried Master under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SBE",
+        "category":  "element",
+        "level":  "master",
+        "sport":  "scent_work",
+        "code":  "SBM",
+        "element":  "buried",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Handler Discrimination Novice",
+        "description":  "3 qualifying runs in Handler Discrimination Novice under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  null,
+        "category":  "element",
+        "level":  "novice",
+        "sport":  "scent_work",
+        "code":  "SHDN",
+        "element":  "handler_discrimination",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Handler Discrimination Advanced",
+        "description":  "Requires SHDN; 3 qualifying runs in Handler Discrimination Advanced under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SHDN",
+        "category":  "element",
+        "level":  "advanced",
+        "sport":  "scent_work",
+        "code":  "SHDA",
+        "element":  "handler_discrimination",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Handler Discrimination Excellent",
+        "description":  "Requires SHDA; 3 qualifying runs in Handler Discrimination Excellent under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SHDA",
+        "category":  "element",
+        "level":  "excellent",
+        "sport":  "scent_work",
+        "code":  "SHDE",
+        "element":  "handler_discrimination",
+        "required_judges":  2
+    },
+    {
+        "name":  "Scent Work Handler Discrimination Master",
+        "description":  "Requires SHDE; 3 qualifying runs in Handler Discrimination Master under at least 2 different judges.",
+        "required_legs":  3,
+        "prerequisite_code":  "SHDE",
+        "category":  "element",
+        "level":  "master",
+        "sport":  "scent_work",
+        "code":  "SHDM",
+        "element":  "handler_discrimination",
+        "required_judges":  2
+    },
+    {
+        "sport":  "scent_work",
+        "level":  "novice",
+        "code":  "SWN",
+        "category":  "overall_level",
+        "name":  "Scent Work Novice",
+        "description":  "Earned by earning Novice titles in Container (SCN), Interior (SIN), Exterior (SEN), and Buried (SBN).",
+        "prerequisite_code":  null,
+        "required_element_titles":  [
+                                        "SCN",
+                                        "SIN",
+                                        "SEN",
+                                        "SBN"
+                                    ]
+    },
+    {
+        "sport":  "scent_work",
+        "level":  "advanced",
+        "code":  "SWA",
+        "category":  "overall_level",
+        "name":  "Scent Work Advanced",
+        "description":  "Earned by earning Advanced titles in Container (SCA), Interior (SIA), Exterior (SEA), and Buried (SBA).",
+        "prerequisite_code":  "SWN",
+        "required_element_titles":  [
+                                        "SCA",
+                                        "SIA",
+                                        "SEA",
+                                        "SBA"
+                                    ]
+    },
+    {
+        "sport":  "scent_work",
+        "level":  "excellent",
+        "code":  "SWE",
+        "category":  "overall_level",
+        "name":  "Scent Work Excellent",
+        "description":  "Earned by earning Excellent titles in Container (SCE), Interior (SIE), Exterior (SEE), and Buried (SBE).",
+        "prerequisite_code":  "SWA",
+        "required_element_titles":  [
+                                        "SCE",
+                                        "SIE",
+                                        "SEE",
+                                        "SBE"
+                                    ]
+    },
+    {
+        "sport":  "scent_work",
+        "level":  "master",
+        "code":  "SWM",
+        "category":  "overall_level",
+        "name":  "Scent Work Master",
+        "description":  "Earned by earning Master titles in Container (SCM), Interior (SIM), Exterior (SEM), and Buried (SBM).",
+        "prerequisite_code":  "SWE",
+        "required_element_titles":  [
+                                        "SCM",
+                                        "SIM",
+                                        "SEM",
+                                        "SBM"
+                                    ]
+    },
+    {
+        "name":  "Scent Work Detective",
+        "description":  "Requires at least one Master element title (SCM, SIM, SEM, or SBM) plus 10 qualifying runs in Detective.",
+        "required_legs":  10,
+        "prerequisite_code":  "SWM",
+        "category":  "detective",
+        "level":  "detective",
+        "requires_master_element_title":  true,
+        "sport":  "scent_work",
+        "code":  "SWD",
+        "required_judges":  2
     }
-  },
-  {
-    "organization": "AKC",
-    "sport": "conformation",
-    "code": "GCH",
-    "name": "Grand Champion",
-    "is_prefix": true,
-    "prerequisite_code": "CH",
-    "requirements": {
-      "points_required": 25,
-      "majors_required": 3,
-      "min_unique_judges": 3,
-      "min_major_judges": 3,
-      "must_defeat_ch_count": 1
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "conformation",
-    "code": "GCHB",
-    "name": "Grand Champion Bronze",
-    "is_prefix": true,
-    "prerequisite_code": "GCH",
-    "requirements": {
-      "points_required": 100
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "agility",
-    "code": "NA",
-    "name": "Novice Agility",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 85,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "agility",
-    "code": "OA",
-    "name": "Open Agility",
-    "is_prefix": false,
-    "prerequisite_code": "NA",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 85,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "agility",
-    "code": "AX",
-    "name": "Agility Excellent",
-    "is_prefix": false,
-    "prerequisite_code": "OA",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 100,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "agility",
-    "code": "MX",
-    "name": "Master Agility Excellent",
-    "is_prefix": false,
-    "prerequisite_code": "AX",
-    "requirements": {
-      "legs_required": 10,
-      "min_score": 100
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "agility",
-    "code": "MACH",
-    "name": "Master Agility Champion",
-    "is_prefix": true,
-    "prerequisite_code": "MX",
-    "requirements": {
-      "double_qs_required": 20,
-      "speed_points_required": 750
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "rally",
-    "code": "RN",
-    "name": "Rally Novice",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 70,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "rally",
-    "code": "RA",
-    "name": "Rally Advanced",
-    "is_prefix": false,
-    "prerequisite_code": "RN",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 70,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "rally",
-    "code": "RE",
-    "name": "Rally Excellent",
-    "is_prefix": false,
-    "prerequisite_code": "RA",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 70,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "rally",
-    "code": "RM",
-    "name": "Rally Master",
-    "is_prefix": false,
-    "prerequisite_code": "RE",
-    "requirements": {
-      "legs_required": 10,
-      "min_score": 70
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "rally",
-    "code": "RACH",
-    "name": "Rally Champion",
-    "is_prefix": true,
-    "prerequisite_code": "RM",
-    "requirements": {
-      "triple_qs_required": 20,
-      "championship_points_required": 300
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "obedience",
-    "code": "CD",
-    "name": "Companion Dog",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 170,
-      "min_unique_judges": 3
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "obedience",
-    "code": "CDX",
-    "name": "Companion Dog Excellent",
-    "is_prefix": false,
-    "prerequisite_code": "CD",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 170,
-      "min_unique_judges": 3
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "obedience",
-    "code": "UD",
-    "name": "Utility Dog",
-    "is_prefix": false,
-    "prerequisite_code": "CDX",
-    "requirements": {
-      "legs_required": 3,
-      "min_score": 170,
-      "min_unique_judges": 3
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "scent_work",
-    "code": "SCN",
-    "name": "Scent Work Container Novice",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "legs_required": 3,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "scent_work",
-    "code": "SCA",
-    "name": "Scent Work Container Advanced",
-    "is_prefix": false,
-    "prerequisite_code": "SCN",
-    "requirements": {
-      "legs_required": 3,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "scent_work",
-    "code": "SCE",
-    "name": "Scent Work Container Excellent",
-    "is_prefix": false,
-    "prerequisite_code": "SCA",
-    "requirements": {
-      "legs_required": 3,
-      "min_unique_judges": 2
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "fast_cat",
-    "code": "BCAT",
-    "name": "Basic Coursing Ability Test",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "points_required": 150
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "fast_cat",
-    "code": "DCAT",
-    "name": "Double Coursing Ability Test",
-    "is_prefix": false,
-    "prerequisite_code": "BCAT",
-    "requirements": {
-      "points_required": 500
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "fast_cat",
-    "code": "FCAT",
-    "name": "Fast Coursing Ability Test",
-    "is_prefix": false,
-    "prerequisite_code": "DCAT",
-    "requirements": {
-      "points_required": 1000
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "therapy",
-    "code": "THD",
-    "name": "AKC Therapy Dog",
-    "is_prefix": false,
-    "prerequisite_code": null,
-    "requirements": {
-      "visits_required": 50
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "therapy",
-    "code": "THDA",
-    "name": "AKC Therapy Dog Advanced",
-    "is_prefix": false,
-    "prerequisite_code": "THD",
-    "requirements": {
-      "visits_required": 100
-    }
-  },
-  {
-    "organization": "AKC",
-    "sport": "therapy",
-    "code": "THDD",
-    "name": "AKC Therapy Dog Distinguished",
-    "is_prefix": false,
-    "prerequisite_code": "THDA",
-    "requirements": {
-      "visits_required": 400
-    }
-  }
 ]
