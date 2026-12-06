@@ -13,6 +13,8 @@ import '../auth/auth_screen.dart';
 import '../kennel/kennel_view.dart';
 import '../logs/center_action_menu.dart';
 import '../my_team/dog_form_sheet.dart';
+import '../history/dog_change_history_sheet.dart';
+import '../import/import_conflict_helper.dart';
 import '../my_team/my_team_view.dart';
 import '../ocr/ocr_scanner_sheet.dart';
 import '../path_title/path_to_title_view.dart';
@@ -272,6 +274,21 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
+
+  void _openChangeHistorySheet(String dogId, String dogName) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => DogChangeHistorySheet(
+        api: _api,
+        dogId: dogId,
+        dogName: dogName,
+      ),
+    );
+  }
   void _openEditDogSheet(DogProfile dog) {
     showModalBottomSheet(
       context: context,
@@ -281,6 +298,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       ),
       builder: (_) => DogFormSheet(
         existingDog: dog.toJson(),
+        onOpenHistory: () => _openChangeHistorySheet(dog.id, dog.callName),
         onSave: (payload) async {
           final messenger = ScaffoldMessenger.of(context);
                     await _api.updateDog(dog.id, payload);
@@ -465,6 +483,20 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             resolvedDogId = created['id']?.toString();
           }
 
+          JsonObj finalPayload = payload;
+          final existingIdx = _dogs.indexWhere((d) => d.id == targetDogId);
+          if (existingIdx >= 0) {
+            final existingDog = _dogs[existingIdx];
+            final resolved = await applyImportWithConflictCheck(
+              context: context,
+              dogName: existingDog.callName,
+              existingDog: existingDog.toJson(),
+              incomingFields: Map<String, dynamic>.from(payload),
+              existingSource: 'Current Profile',
+              incomingSource: sourceRef.isNotEmpty ? sourceRef : sourceSys,
+            );
+            finalPayload = JsonObj.from(resolved);
+          }
           if (resolvedDogId != null && resolvedDogId.isNotEmpty) {
             for (final item in healthItems) {
               await _api.createHealthRecord({
@@ -618,6 +650,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
               _loadRoadmapForSelectedDog();
             },
             onEditDog: _openEditDogSheet,
+            onOpenDogHistory: (d) => _openChangeHistorySheet(d.id, d.callName),
             onQuickLogDog: (dogIdx) => _openQuickLogSheet(dogIdx),
             onOpenHeatTracker: (dog) => _openHeatTrackerSheet(dog),
           ),
