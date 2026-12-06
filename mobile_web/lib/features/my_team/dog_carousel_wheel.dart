@@ -9,14 +9,16 @@ class DogCarouselWheel extends StatefulWidget {
   final int selectedIndex;
   final int maxWheelDogs;
   final ValueChanged<int>? onSelectedIndexChanged;
+  final void Function(BuildContext context, int originalIndex)? onOpenDogCard;
   final Widget Function(BuildContext context, DogProfile dog, int originalIndex, bool isFocused) cardBuilder;
 
   const DogCarouselWheel({
     super.key,
     required this.dogs,
     this.selectedIndex = 0,
-    this.maxWheelDogs = 5,
+    this.maxWheelDogs = 999,
     this.onSelectedIndexChanged,
+    this.onOpenDogCard,
     required this.cardBuilder,
   });
 
@@ -38,12 +40,38 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
   String _selectedSport = 'ALL';
   String _selectedSex = 'ALL';
   String _selectedEarnedTitle = 'ALL';
-  String _selectedAgeStage = 'ALL'; // ALL, PUPPY (0-12m), ADULT (1-8y), SENIOR (8y+)
+  String _selectedAgeStage = 'ALL';
+
+  final Set<String> _wheelDogIds = <String>{};
+  bool _initializedWheelIds = false;
 
   double _wheelPos = 0.0;
   double _animStart = 0.0;
   double _animEnd = 0.0;
   int _lastNotifiedSlot = -1;
+
+  String _dogKey(DogProfile d, int idx) {
+    if (d.id.trim().isNotEmpty) return d.id.trim();
+    return 'idx_$idx';
+  }
+
+  void _syncWheelIdsWithDogs() {
+    final validKeys = <String>{};
+    for (int i = 0; i < widget.dogs.length; i++) {
+      validKeys.add(_dogKey(widget.dogs[i], i));
+    }
+    if (!_initializedWheelIds) {
+      _wheelDogIds
+        ..clear()
+        ..addAll(validKeys);
+      _initializedWheelIds = true;
+    } else {
+      _wheelDogIds.removeWhere((k) => !validKeys.contains(k));
+      if (_wheelDogIds.isEmpty && validKeys.isNotEmpty) {
+        _wheelDogIds.addAll(validKeys);
+      }
+    }
+  }
 
   bool get _hasActiveFilters =>
       _query.trim().isNotEmpty ||
@@ -160,45 +188,67 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     }
   }
 
-  List<int> get _filteredOriginalIndices {
+  bool _matchesFilterCriteria(DogProfile d) {
     final q = _query.trim().toLowerCase();
-    final cap = widget.maxWheelDogs > 0 ? widget.maxWheelDogs : 5;
+    if (_selectedBreed != 'ALL' && d.breed.trim().toLowerCase() != _selectedBreed.toLowerCase()) {
+      return false;
+    }
+    if (_selectedSport != 'ALL' && d.activeSport.trim().toLowerCase() != _selectedSport.toLowerCase()) {
+      return false;
+    }
+    if (_selectedSex != 'ALL' && d.sex.trim().toUpperCase() != _selectedSex.toUpperCase()) {
+      return false;
+    }
+    if (_selectedEarnedTitle != 'ALL') {
+      final dogTitles = _extractEarnedTitles(d);
+      if (!dogTitles.contains(_selectedEarnedTitle.toUpperCase())) {
+        return false;
+      }
+    }
+    if (_selectedAgeStage != 'ALL') {
+      final stage = _classifyAgeStage(d);
+      if (stage != _selectedAgeStage) {
+        return false;
+      }
+    }
+    if (q.isNotEmpty) {
+      final titlesText = _extractEarnedTitles(d).join(' ').toLowerCase();
+      final matchesText = d.callName.toLowerCase().contains(q) ||
+          d.registeredName.toLowerCase().contains(q) ||
+          d.breed.toLowerCase().contains(q) ||
+          d.targetCode.toLowerCase().contains(q) ||
+          d.targetName.toLowerCase().contains(q) ||
+          d.activeSport.toLowerCase().contains(q) ||
+          titlesText.contains(q);
+      if (!matchesText) return false;
+    }
+    return true;
+  }
+
+  // All matching dogs shown in the selector list
+  List<int> get _matchingDogIndices {
+    final indices = <int>[];
+    for (int i = 0; i < widget.dogs.length; i++) {
+      if (_matchesFilterCriteria(widget.dogs[i])) {
+        indices.add(i);
+      }
+    }
+    return indices;
+  }
+
+  // Dogs selected via checkboxes for the main My Team wheel
+  List<int> get _wheelDogIndices {
+    _syncWheelIdsWithDogs();
+    final cap = widget.maxWheelDogs > 0 ? widget.maxWheelDogs : 999;
     final indices = <int>[];
     for (int i = 0; i < widget.dogs.length && indices.length < cap; i++) {
-      final d = widget.dogs[i];
-      if (_selectedBreed != 'ALL' && d.breed.trim().toLowerCase() != _selectedBreed.toLowerCase()) {
-        continue;
+      final key = _dogKey(widget.dogs[i], i);
+      if (_wheelDogIds.contains(key)) {
+        indices.add(i);
       }
-      if (_selectedSport != 'ALL' && d.activeSport.trim().toLowerCase() != _selectedSport.toLowerCase()) {
-        continue;
-      }
-      if (_selectedSex != 'ALL' && d.sex.trim().toUpperCase() != _selectedSex.toUpperCase()) {
-        continue;
-      }
-      if (_selectedEarnedTitle != 'ALL') {
-        final dogTitles = _extractEarnedTitles(d);
-        if (!dogTitles.contains(_selectedEarnedTitle.toUpperCase())) {
-          continue;
-        }
-      }
-      if (_selectedAgeStage != 'ALL') {
-        final stage = _classifyAgeStage(d);
-        if (stage != _selectedAgeStage) {
-          continue;
-        }
-      }
-      if (q.isNotEmpty) {
-        final titlesText = _extractEarnedTitles(d).join(' ').toLowerCase();
-        final matchesText = d.callName.toLowerCase().contains(q) ||
-            d.registeredName.toLowerCase().contains(q) ||
-            d.breed.toLowerCase().contains(q) ||
-            d.targetCode.toLowerCase().contains(q) ||
-            d.targetName.toLowerCase().contains(q) ||
-            d.activeSport.toLowerCase().contains(q) ||
-            titlesText.contains(q);
-        if (!matchesText) continue;
-      }
-      indices.add(i);
+    }
+    if (indices.isEmpty && widget.dogs.isNotEmpty) {
+      indices.add(0);
     }
     return indices;
   }
@@ -211,6 +261,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
   @override
   void initState() {
     super.initState();
+    _syncWheelIdsWithDogs();
     final initSlot = widget.dogs.isEmpty
         ? 0
         : widget.selectedIndex.clamp(0, widget.dogs.length - 1);
@@ -229,14 +280,22 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       });
   }
 
+  @override
+  void didUpdateWidget(covariant DogCarouselWheel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dogs != widget.dogs) {
+      _syncWheelIdsWithDogs();
+    }
+  }
+
   void _notifySlotIfChanged() {
-    final filtered = _filteredOriginalIndices;
-    if (filtered.isEmpty) return;
-    final slot = _wrappedSlot(_wheelPos, filtered.length);
+    final wheelIndices = _wheelDogIndices;
+    if (wheelIndices.isEmpty) return;
+    final slot = _wrappedSlot(_wheelPos, wheelIndices.length);
     if (slot != _lastNotifiedSlot) {
       _lastNotifiedSlot = slot;
       HapticFeedback.selectionClick();
-      widget.onSelectedIndexChanged?.call(filtered[slot]);
+      widget.onSelectedIndexChanged?.call(wheelIndices[slot]);
     }
   }
 
@@ -248,15 +307,15 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
   }
 
   void _stepBy(int deltaSteps) {
-    final filtered = _filteredOriginalIndices;
-    if (filtered.length <= 1) return;
+    final wheelIndices = _wheelDogIndices;
+    if (wheelIndices.length <= 1) return;
     final baseTarget = _animCtrl.isAnimating ? _animEnd.roundToDouble() : _wheelPos.roundToDouble();
     _animateToPosition(baseTarget + deltaSteps);
   }
 
   void _spinShortestToSlot(int targetSlot) {
-    final filtered = _filteredOriginalIndices;
-    final count = filtered.length;
+    final wheelIndices = _wheelDogIndices;
+    final count = wheelIndices.length;
     if (count <= 1) return;
     double diff = (targetSlot - _wheelPos) % count;
     if (diff > count / 2.0) diff -= count;
@@ -274,7 +333,8 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     _selectedAgeStage = 'ALL';
   }
 
-  void _openSelectorAndFilterSheet(BuildContext context, List<int> filtered, int activeSlot) {
+  void _openSelectorAndFilterSheet(BuildContext context) {
+    _syncWheelIdsWithDogs();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -284,22 +344,33 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final localFiltered = _filteredOriginalIndices;
+            final matchingIndices = _matchingDogIndices;
             final breeds = _availableBreeds;
             final sports = _availableSports;
             final earnedTitles = _availableEarnedTitles;
 
-            void refreshBoth(VoidCallback fn) {
-              _animCtrl.stop();
+            void refreshFilterView(VoidCallback fn) {
               fn();
+              setSheetState(() {});
+            }
+
+            void toggleDogOnWheel(String key, bool checked) {
+              setSheetState(() {
+                if (checked) {
+                  _wheelDogIds.add(key);
+                } else {
+                  if (_wheelDogIds.length > 1) {
+                    _wheelDogIds.remove(key);
+                  }
+                }
+              });
               setState(() {
                 _wheelPos = 0.0;
                 _lastNotifiedSlot = 0;
               });
-              setSheetState(() {});
-              final next = _filteredOriginalIndices;
-              if (next.isNotEmpty) {
-                widget.onSelectedIndexChanged?.call(next.first);
+              final nextWheel = _wheelDogIndices;
+              if (nextWheel.isNotEmpty) {
+                widget.onSelectedIndexChanged?.call(nextWheel.first);
               }
             }
 
@@ -318,27 +389,31 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Select Dog, Search & Filter',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Select Dog, Search & Filter',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              'Checkbox = My Team Wheel (${_wheelDogIds.length} on wheel) • Tap dog to open card',
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                            ),
+                          ],
                         ),
                         if (_hasActiveFilters)
                           TextButton(
-                            onPressed: () {
-                              refreshBoth(_resetAllFilters);
-                            },
+                            onPressed: () => refreshFilterView(_resetAllFilters),
                             child: const Text('Reset All'),
                           ),
                       ],
                     ),
                     const SizedBox(height: 8),
 
-                    // Search bar inside the menu
                     TextField(
                       controller: _searchCtrl,
-                      onChanged: (val) {
-                        refreshBoth(() => _query = val);
-                      },
+                      onChanged: (val) => refreshFilterView(() => _query = val),
                       decoration: InputDecoration(
                         hintText: 'Search name, breed, sport, title, or age...',
                         prefixIcon: const Icon(Icons.search, size: 18),
@@ -347,7 +422,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                 icon: const Icon(Icons.close, size: 16),
                                 onPressed: () {
                                   _searchCtrl.clear();
-                                  refreshBoth(() => _query = '');
+                                  refreshFilterView(() => _query = '');
                                 },
                               )
                             : null,
@@ -359,7 +434,6 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                     ),
                     const SizedBox(height: 10),
 
-                    // Filter section: Breed, Sport Goal, Sex, Earned Title, Age Range
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
@@ -398,7 +472,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                           ))
                                       .toList(),
                                   onChanged: (v) {
-                                    if (v != null) refreshBoth(() => _selectedBreed = v);
+                                    if (v != null) refreshFilterView(() => _selectedBreed = v);
                                   },
                                 ),
                               ),
@@ -424,7 +498,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                           ))
                                       .toList(),
                                   onChanged: (v) {
-                                    if (v != null) refreshBoth(() => _selectedSport = v);
+                                    if (v != null) refreshFilterView(() => _selectedSport = v);
                                   },
                                 ),
                               ),
@@ -446,7 +520,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                     DropdownMenuItem(value: 'M', child: Text('Male', style: TextStyle(fontSize: 12))),
                                   ],
                                   onChanged: (v) {
-                                    if (v != null) refreshBoth(() => _selectedSex = v);
+                                    if (v != null) refreshFilterView(() => _selectedSex = v);
                                   },
                                 ),
                               ),
@@ -476,7 +550,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                           ))
                                       .toList(),
                                   onChanged: (v) {
-                                    if (v != null) refreshBoth(() => _selectedEarnedTitle = v);
+                                    if (v != null) refreshFilterView(() => _selectedEarnedTitle = v);
                                   },
                                 ),
                               ),
@@ -498,7 +572,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                     DropdownMenuItem(value: 'SENIOR', child: Text('Senior (8+ yrs)', style: TextStyle(fontSize: 12))),
                                   ],
                                   onChanged: (v) {
-                                    if (v != null) refreshBoth(() => _selectedAgeStage = v);
+                                    if (v != null) refreshFilterView(() => _selectedAgeStage = v);
                                   },
                                 ),
                               ),
@@ -507,12 +581,48 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
 
-                    // Matching dogs list
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                setSheetState(() {
+                                  for (int i = 0; i < widget.dogs.length; i++) {
+                                    _wheelDogIds.add(_dogKey(widget.dogs[i], i));
+                                  }
+                                });
+                                setState(() => _wheelPos = 0.0);
+                              },
+                              child: const Text('Select All for Wheel'),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                if (widget.dogs.isEmpty) return;
+                                setSheetState(() {
+                                  _wheelDogIds
+                                    ..clear()
+                                    ..add(_dogKey(widget.dogs.first, 0));
+                                });
+                                setState(() => _wheelPos = 0.0);
+                              },
+                              child: const Text('Keep First Only'),
+                            ),
+                          ],
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
+
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 240),
-                      child: localFiltered.isEmpty
+                      constraints: const BoxConstraints(maxHeight: 250),
+                      child: matchingIndices.isEmpty
                           ? const Padding(
                               padding: EdgeInsets.symmetric(vertical: 20),
                               child: Text(
@@ -523,10 +633,12 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                             )
                           : ListView.builder(
                               shrinkWrap: true,
-                              itemCount: localFiltered.length,
-                              itemBuilder: (_, s) {
-                                final dog = widget.dogs[localFiltered[s]];
-                                final isCurrent = s == activeSlot;
+                              itemCount: matchingIndices.length,
+                              itemBuilder: (_, idxInList) {
+                                final origIdx = matchingIndices[idxInList];
+                                final dog = widget.dogs[origIdx];
+                                final key = _dogKey(dog, origIdx);
+                                final isOnWheel = _wheelDogIds.contains(key);
                                 final titles = _extractEarnedTitles(dog);
                                 final ageStage = _classifyAgeStage(dog);
                                 final parts = <String>[
@@ -536,27 +648,67 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                                   if (ageStage != null) _formatAgeStageLabel(ageStage),
                                   if (titles.isNotEmpty) 'Titles: ${titles.join(", ")}',
                                 ];
-                                return ListTile(
-                                  dense: true,
-                                  selected: isCurrent,
-                                  leading: Icon(
-                                    isCurrent ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                                    size: 18,
-                                    color: const Color(0xFF1E3A8A),
+
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 4),
+                                  decoration: BoxDecoration(
+                                    color: isOnWheel ? const Color(0xFFEFF6FF) : Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isOnWheel ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0),
+                                    ),
                                   ),
-                                  title: Text(
-                                    '${dog.callName} (${dog.targetCode})',
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  child: Row(
+                                    children: [
+                                      Checkbox(
+                                        value: isOnWheel,
+                                        activeColor: const Color(0xFF1E3A8A),
+                                        onChanged: (val) => toggleDogOnWheel(key, val ?? false),
+                                      ),
+                                      Expanded(
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(10),
+                                          onTap: () {
+                                            Navigator.of(sheetCtx).pop();
+                                            final wheelList = _wheelDogIndices;
+                                            final wheelSlot = wheelList.indexOf(origIdx);
+                                            if (wheelSlot >= 0) {
+                                              _spinShortestToSlot(wheelSlot);
+                                            }
+                                            widget.onSelectedIndexChanged?.call(origIdx);
+                                            if (widget.onOpenDogCard != null) {
+                                              widget.onOpenDogCard!(context, origIdx);
+                                            }
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        '${dog.callName} (${dog.targetCode})',
+                                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                                      ),
+                                                    ),
+                                                    const Icon(Icons.open_in_new, size: 15, color: Color(0xFF1E3A8A)),
+                                                    const SizedBox(width: 6),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  parts.join(' • '),
+                                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  subtitle: Text(
-                                    parts.join(' \u2022 '),
-                                    style: const TextStyle(fontSize: 11.5),
-                                  ),
-                                  onTap: () {
-                                    Navigator.of(sheetCtx).pop();
-                                    _spinShortestToSlot(s);
-                                    widget.onSelectedIndexChanged?.call(localFiltered[s]);
-                                  },
                                 );
                               },
                             ),
@@ -616,13 +768,13 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredOriginalIndices;
-    final count = filtered.length;
+    final wheelIndices = _wheelDogIndices;
+    final count = wheelIndices.length;
     final activeSlot = _wrappedSlot(_wheelPos, count);
 
     final selectorLabel = count == 0
-        ? 'No matching dogs'
-        : '${widget.dogs[filtered[activeSlot]].callName} (${widget.dogs[filtered[activeSlot]].targetCode}) \u2022 ${activeSlot + 1}/$count';
+        ? 'Select Dogs for Wheel'
+        : '${widget.dogs[wheelIndices[activeSlot]].callName} (${widget.dogs[wheelIndices[activeSlot]].targetCode}) • Wheel ${activeSlot + 1}/$count (All: ${widget.dogs.length})';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -646,7 +798,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                 alignment: Alignment.centerLeft,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: isCompact ? maxW - 32 : 300,
+                    maxWidth: isCompact ? maxW - 32 : 380,
                   ),
                   child: IntrinsicWidth(
                     child: Material(
@@ -660,7 +812,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                       ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
-                        onTap: () => _openSelectorAndFilterSheet(context, filtered, activeSlot),
+                        onTap: () => _openSelectorAndFilterSheet(context),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           child: Row(
@@ -692,22 +844,17 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
               ),
             ),
 
-            if (filtered.isEmpty)
+            if (wheelIndices.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
                 child: Column(
                   children: [
                     const Icon(Icons.pets, size: 32, color: Colors.blueGrey),
                     const SizedBox(height: 6),
-                    const Text('No dogs match current filters', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    const Text('No dogs selected for wheel', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                     TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _resetAllFilters();
-                          _wheelPos = 0.0;
-                        });
-                      },
-                      child: const Text('Reset Filters'),
+                      onPressed: () => _openSelectorAndFilterSheet(context),
+                      child: const Text('Select Dogs'),
                     ),
                   ],
                 ),
@@ -758,7 +905,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                         ),
                         ..._buildSortedWheelCards(
                           context: context,
-                          filtered: filtered,
+                          wheelIndices: wheelIndices,
                           activeSlot: activeSlot,
                           stageW: maxW,
                           stageH: stageH,
@@ -801,7 +948,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: List.generate(count, (slot) {
-                        final d = widget.dogs[filtered[slot]];
+                        final d = widget.dogs[wheelIndices[slot]];
                         final selected = slot == activeSlot;
                         final initial = d.callName.isNotEmpty ? d.callName[0].toUpperCase() : '?';
                         return Padding(
@@ -857,7 +1004,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
   List<Widget> _buildSortedWheelCards({
     required BuildContext context,
-    required List<int> filtered,
+    required List<int> wheelIndices,
     required int activeSlot,
     required double stageW,
     required double stageH,
@@ -866,7 +1013,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
     required double radiusX,
     required double radiusY,
   }) {
-    final count = filtered.length;
+    final count = wheelIndices.length;
     final entries = <_WheelEntry>[];
 
     for (int slot = 0; slot < count; slot++) {
@@ -882,7 +1029,7 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
       if (count > 8 && cosT < -0.55) continue;
       entries.add(_WheelEntry(
         slot: slot,
-        origIdx: filtered[slot],
+        origIdx: wheelIndices[slot],
         deltaAbs: delta.abs(),
         sinT: math.sin(theta),
         cosT: cosT,
