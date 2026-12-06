@@ -34,7 +34,7 @@ Used     int
 }
 
 var (
-fileImportMu    sync.Mutex
+fileImportMu       sync.Mutex
 fileImportUsageMap = map[string]fileImportUsage{}
 )
 
@@ -51,7 +51,7 @@ monthKey := currentMonthKeyUTC()
 
 if repo != nil && repo.Pool() != nil {
 if _, parseErr := uuid.Parse(userID); parseErr == nil {
-_, _ = repo.Pool().Exec(ctx, 
+_, _ = repo.Pool().Exec(ctx, `
 CREATE TABLE IF NOT EXISTS user_monthly_file_imports (
 user_id UUID NOT NULL,
 month_key TEXT NOT NULL,
@@ -59,28 +59,28 @@ imports_used INT NOT NULL DEFAULT 0,
 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 PRIMARY KEY (user_id, month_key)
 )
-)
+`)
 
 var currentUsed int
-_ = repo.Pool().QueryRow(ctx, 
+_ = repo.Pool().QueryRow(ctx, `
 SELECT COALESCE(imports_used, 0)
 FROM user_monthly_file_imports
-WHERE user_id = ::uuid AND month_key = 
-, userID, monthKey).Scan(&currentUsed)
+WHERE user_id = $1::uuid AND month_key = $2
+`, userID, monthKey).Scan(&currentUsed)
 
 if currentUsed+count > limit {
 return currentUsed, limit, false
 }
 
 var updatedUsed int
-err := repo.Pool().QueryRow(ctx, 
+err := repo.Pool().QueryRow(ctx, `
 INSERT INTO user_monthly_file_imports (user_id, month_key, imports_used, updated_at)
-VALUES (::uuid, , , NOW())
+VALUES ($1::uuid, $2, $3, NOW())
 ON CONFLICT (user_id, month_key) DO UPDATE
 SET imports_used = user_monthly_file_imports.imports_used + EXCLUDED.imports_used,
     updated_at = NOW()
 RETURNING imports_used
-, userID, monthKey, count).Scan(&updatedUsed)
+`, userID, monthKey, count).Scan(&updatedUsed)
 if err == nil {
 return updatedUsed, limit, true
 }
@@ -135,11 +135,11 @@ monthKey := currentMonthKeyUTC()
 used := 0
 if repo != nil && repo.Pool() != nil {
 if _, err := uuid.Parse(userID); err == nil {
-_ = repo.Pool().QueryRow(r.Context(), 
+_ = repo.Pool().QueryRow(r.Context(), `
 SELECT COALESCE(imports_used, 0)
 FROM user_monthly_file_imports
-WHERE user_id = ::uuid AND month_key = 
-, userID, monthKey).Scan(&used)
+WHERE user_id = $1::uuid AND month_key = $2
+`, userID, monthKey).Scan(&used)
 }
 } else {
 fileImportMu.Lock()
@@ -168,9 +168,9 @@ _ = json.NewEncoder(w).Encode(map[string]any{
 mux.HandleFunc("POST /api/v1/imports/consume", func(w http.ResponseWriter, r *http.Request) {
 userID, _ := extractUserIDFromAuth(r, repo)
 var req struct {
-UserKey string json:"user_key"
-Tier    string json:"tier"
-Count   int    json:"count"
+UserKey string `json:"user_key"`
+Tier    string `json:"tier"`
+Count   int    `json:"count"`
 }
 _ = json.NewDecoder(r.Body).Decode(&req)
 if strings.TrimSpace(userID) == "" {

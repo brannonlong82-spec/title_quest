@@ -91,9 +91,6 @@ return dogs
 }
 
 func maxDogsForTier(tier string) int {
-if strings.EqualFold(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")), "true") {
-return 9999
-}
 switch strings.ToLower(strings.TrimSpace(tier)) {
 case "basic":
 return 1
@@ -105,7 +102,6 @@ case "trial", "free":
 return 1
 default:
 return 1
-}
 }
 }
 

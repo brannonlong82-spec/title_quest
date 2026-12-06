@@ -4,7 +4,6 @@ import (
 "context"
 "encoding/json"
 "net/http"
-"os"
 "strings"
 "sync"
 
@@ -16,11 +15,6 @@ memTierMu sync.RWMutex
 memTiers  = map[string]string{}
 )
 
-func isBetaTierEnabled() bool {
-val := strings.ToLower(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")))
-return val != "false" && val != "0" // Enabled by default during beta phase
-}
-
 func maxDogsForTier(tier string) int {
 switch strings.ToLower(strings.TrimSpace(tier)) {
 case "basic":
@@ -30,12 +24,9 @@ return 3
 case "gold", "beta", "lifetime_gold":
 return 9999
 case "trial", "free":
-// Trial/free aligns with chosen tier; defaults to Basic (1) if unspecified
 return 1
 default:
 return 1
-}
-}
 }
 }
 
@@ -57,15 +48,11 @@ return
 }
 
 tier := strings.ToLower(strings.TrimSpace(req.Tier))
-if tier == "free" || tier == "" {
-tier = "trial"
+if tier == "" {
+tier = "basic"
 }
-if tier == "beta" && !isBetaTierEnabled() {
-http.Error(w, "beta testing period has ended", http.StatusForbidden)
-return
-}
-if tier != "beta" && tier != "trial" && tier != "basic" && tier != "silver" && tier != "gold" {
-http.Error(w, "tier must be beta, trial, basic, silver, or gold", http.StatusBadRequest)
+if tier != "trial" && tier != "free" && tier != "basic" && tier != "silver" && tier != "gold" && tier != "beta" {
+http.Error(w, "tier must be trial, free, basic, silver, gold, or beta", http.StatusBadRequest)
 return
 }
 
@@ -81,7 +68,7 @@ memTierMu.Unlock()
 }
 
 w.Header().Set("Content-Type", "application/json")
-json.NewEncoder(w).Encode(map[string]any{
+_ = json.NewEncoder(w).Encode(map[string]any{
 "status":   "updated",
 "tier":     tier,
 "max_dogs": maxDogsForTier(tier),
