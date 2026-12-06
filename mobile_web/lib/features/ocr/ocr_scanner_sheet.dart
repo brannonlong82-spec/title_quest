@@ -373,16 +373,24 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
                 Expanded(
                   child: FilledButton.tonalIcon(
                     onPressed: _scanning ? null : () => _captureOrPickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Take Photo'),
+                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    label: const Text('Camera', style: TextStyle(fontSize: 12)),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _scanning ? null : () => _captureOrPickImage(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: const Text('Gallery', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _scanning ? null : _pickFileToImport,
-                    icon: const Icon(Icons.upload_file),
-                    label: const Text('Upload Photo / PDF'),
+                    icon: const Icon(Icons.upload_file, size: 18),
+                    label: const Text('PDF / File', style: TextStyle(fontSize: 12)),
                   ),
                 ),
               ],
