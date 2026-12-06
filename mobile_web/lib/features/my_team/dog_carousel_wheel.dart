@@ -57,18 +57,24 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
 
   void _syncWheelIdsWithDogs() {
     final validKeys = <String>{};
+    final firstFiveKeys = <String>{};
+    final int autoSeedCap = widget.maxWheelDogs > 0 ? widget.maxWheelDogs : 5;
     for (int i = 0; i < widget.dogs.length; i++) {
-      validKeys.add(_dogKey(widget.dogs[i], i));
+      final k = _dogKey(widget.dogs[i], i);
+      validKeys.add(k);
+      if (firstFiveKeys.length < autoSeedCap) {
+        firstFiveKeys.add(k);
+      }
     }
     if (!_initializedWheelIds) {
       _wheelDogIds
         ..clear()
-        ..addAll(validKeys);
+        ..addAll(firstFiveKeys);
       _initializedWheelIds = true;
     } else {
       _wheelDogIds.removeWhere((k) => !validKeys.contains(k));
-      if (_wheelDogIds.isEmpty && validKeys.isNotEmpty) {
-        _wheelDogIds.addAll(validKeys);
+      if (_wheelDogIds.isEmpty && firstFiveKeys.isNotEmpty) {
+        _wheelDogIds.addAll(firstFiveKeys);
       }
     }
   }
@@ -591,7 +597,9 @@ class _DogCarouselWheelState extends State<DogCarouselWheel>
                             TextButton(
                               onPressed: () {
                                 setSheetState(() {
-                                  for (int i = 0; i < widget.dogs.length; i++) {
+                                  final int wheelCap = widget.maxWheelDogs > 0 ? widget.maxWheelDogs : 5;
+                                  _wheelDogIds.clear();
+                                  for (int i = 0; i < widget.dogs.length && _wheelDogIds.length < wheelCap; i++) {
                                     _wheelDogIds.add(_dogKey(widget.dogs[i], i));
                                   }
                                 });
