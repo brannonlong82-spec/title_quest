@@ -607,46 +607,6 @@ State          string `json:"state"`
 Sport          string `json:"sport"`
 }
 
-func stripHTMLToText(rawHTML string) string {
-noScript := rawHTML
-for _, tag := range []string{"script", "style", "noscript"} {
-lower := strings.ToLower(noScript)
-for {
-start := strings.Index(lower, "<"+tag)
-if start < 0 {
-break
-}
-end := strings.Index(lower[start:], "</"+tag+">")
-if end < 0 {
-noScript = noScript[:start]
-break
-}
-noScript = noScript[:start] + " " + noScript[start+end+len(tag)+3:]
-lower = strings.ToLower(noScript)
-}
-}
-var b strings.Builder
-inTag := false
-for _, r := range noScript {
-switch r {
-case '<':
-inTag = true
-b.WriteRune(' ')
-case '>':
-inTag = false
-b.WriteRune(' ')
-default:
-if !inTag {
-b.WriteRune(r)
-}
-}
-}
-cleaned := strings.Join(strings.Fields(b.String()), " ")
-if len(cleaned) > 6000 {
-cleaned = cleaned[:6000]
-}
-return cleaned
-}
 
 func extractEventFromURLWithGemini(ctx context.Context, apiKey, targetURL, pageSnippet, hintState, hintSport string) (*TrialEvent, error) {
 model := readEnvValue("GEMINI_MODEL")
