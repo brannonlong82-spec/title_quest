@@ -9,7 +9,7 @@ import 'import_conflict_helper.dart';
 
 class _TitleEntryDraft {
   final String uid;
-  String sport;
+  String sport = 'conformation';
   final TextEditingController eventNameCtrl;
   final TextEditingController eventDateCtrl;
   final TextEditingController classNameCtrl;
@@ -54,7 +54,7 @@ class _TitleEntryDraft {
 
 class _HealthEntryDraft {
   final String uid;
-  String category;
+  String category = 'ofa_clearance';
   final TextEditingController titleCtrl;
   final TextEditingController resultCtrl;
   final TextEditingController regNumCtrl;

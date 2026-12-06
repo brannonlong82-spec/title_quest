@@ -607,15 +607,6 @@ State          string `json:"state"`
 Sport          string `json:"sport"`
 }
 
-func stripHTMLToText(rawHTML string) string {
-noScript := rawHTML
-for _, tag := range []string{"script", "style", "noscript"} {
-lower := strings.ToLower(noScript)
-for {
-start := strings.Index(lower, "<"+tag)
-if start < 0 {
-break
-}
 end := strings.Index(lower[start:], "</"+tag+">")
 if end < 0 {
 noScript = noScript[:start]
@@ -727,7 +718,6 @@ ev.RegistrationSite = detectRegSite(ev.RegistrationURL)
 if ev.ID == "" {
 ev.ID = fmt.Sprintf("url-%d", time.Now().UnixMilli())
 }
-ev.DataSource = "user_url_ai"
 if ev.AIMatchReason == "" {
 ev.AIMatchReason = "Created from user-supplied event link."
 }
@@ -798,7 +788,6 @@ NeededForDogs:    []string{},
 AIMatchReason:    "Draft created from pasted event link — review and edit details as needed.",
 RegistrationSite: detectRegSite(rawURL),
 RegistrationURL:  rawURL,
-DataSource:       "user_url_draft",
 }
 }
 
