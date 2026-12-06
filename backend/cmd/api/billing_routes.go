@@ -37,7 +37,7 @@ if cycle == "monthly" {
 return "$4.99 / month"
 }
 return "$49.99 / year"
-case "gold":
+case "gold", "beta", "lifetime_gold":
 if cycle == "monthly" {
 return "$8.99 / month"
 }
