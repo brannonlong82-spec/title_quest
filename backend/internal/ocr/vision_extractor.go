@@ -151,7 +151,7 @@ if preferred == "" {
 preferred = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 }
 candidates := []string{}
-for _, m := range []string{preferred, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"} {
+for _, m := range []string{preferred, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"} {
 if m != "" {
 exists := false
 for _, seen := range candidates {
@@ -174,7 +174,7 @@ return doc, nil
 }
 lastErr = err
 errLower := strings.ToLower(err.Error())
-if !strings.Contains(errLower, "status 404") && !strings.Contains(errLower, "status 403") && !strings.Contains(errLower, "not found") {
+if !strings.Contains(errLower, "status 404") && !strings.Contains(errLower, "status 403") && !strings.Contains(errLower, "status 400") && !strings.Contains(errLower, "not found") {
 break
 }
 }

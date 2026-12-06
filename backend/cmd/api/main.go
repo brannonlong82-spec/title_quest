@@ -220,6 +220,28 @@ json.NewEncoder(w).Encode(out)
 
 mux.HandleFunc("GET /api/v1/rules/roadmap/{code}", func(w http.ResponseWriter, r *http.Request) {
 code := r.PathValue("code")
+upperCode := strings.ToUpper(strings.TrimSpace(code))
+if upperCode == "GCHB" || upperCode == "GCHS" || upperCode == "GCHG" || upperCode == "GCHP" {
+ptsMap := map[string]int{"GCHB": 100, "GCHS": 200, "GCHG": 400, "GCHP": 800}
+nameMap := map[string]string{
+"GCHB": "Grand Champion Bronze",
+"GCHS": "Grand Champion Silver",
+"GCHG": "Grand Champion Gold",
+"GCHP": "Grand Champion Platinum",
+}
+w.Header().Set("Content-Type", "application/json")
+json.NewEncoder(w).Encode(map[string]any{
+"code":           upperCode,
+"name":           nameMap[upperCode],
+"sport":          "conformation",
+"required_count": ptsMap[upperCode],
+"steps": []map[string]any{
+{"step": 1, "title": "Complete AKC Grand Champion (GCH)", "description": "25 GCH points including 3 majors under 3 different judges."},
+{"step": 2, "title": "Accumulate Grand Championship Level Points", "description": "Earn required cumulative GCH points in Best of Breed competition."},
+},
+})
+return
+}
 roadmap, err := catalog.BuildGoalRoadmap(code)
 if err != nil {
 http.Error(w, err.Error(), http.StatusNotFound)

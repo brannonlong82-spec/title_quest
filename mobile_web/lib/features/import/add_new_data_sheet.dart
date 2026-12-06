@@ -7,6 +7,93 @@ import '../../core/widgets/k9_tactile_button.dart';
 import '../../models/dog_profile.dart';
 import 'import_conflict_helper.dart';
 
+class _TitleEntryDraft {
+  final String uid;
+  String sport;
+  final TextEditingController eventNameCtrl;
+  final TextEditingController eventDateCtrl;
+  final TextEditingController classNameCtrl;
+  final TextEditingController judgeNameCtrl;
+  final TextEditingController pointsOrLegsCtrl;
+
+  _TitleEntryDraft({
+    required this.uid,
+    this.sport = 'conformation',
+    String eventName = '',
+    String eventDate = '',
+    String className = '',
+    String judgeName = '',
+    String pointsOrLegs = '',
+  })  : eventNameCtrl = TextEditingController(text: eventName),
+        eventDateCtrl = TextEditingController(text: eventDate),
+        classNameCtrl = TextEditingController(text: className),
+        judgeNameCtrl = TextEditingController(text: judgeName),
+        pointsOrLegsCtrl = TextEditingController(text: pointsOrLegs);
+
+  bool get hasContent =>
+      eventNameCtrl.text.trim().isNotEmpty ||
+      classNameCtrl.text.trim().isNotEmpty ||
+      pointsOrLegsCtrl.text.trim().isNotEmpty;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'sport': sport,
+        'event_name': eventNameCtrl.text.trim(),
+        'event_date': eventDateCtrl.text.trim(),
+        'class_name': classNameCtrl.text.trim(),
+        'judge_name': judgeNameCtrl.text.trim(),
+        'points_or_legs': pointsOrLegsCtrl.text.trim(),
+      };
+
+  void dispose() {
+    eventNameCtrl.dispose();
+    eventDateCtrl.dispose();
+    classNameCtrl.dispose();
+    judgeNameCtrl.dispose();
+    pointsOrLegsCtrl.dispose();
+  }
+}
+
+class _HealthEntryDraft {
+  final String uid;
+  String category;
+  final TextEditingController titleCtrl;
+  final TextEditingController resultCtrl;
+  final TextEditingController regNumCtrl;
+  final TextEditingController dateCtrl;
+
+  _HealthEntryDraft({
+    required this.uid,
+    this.category = 'ofa_clearance',
+    String title = '',
+    String result = '',
+    String regNum = '',
+    String date = '',
+  })  : titleCtrl = TextEditingController(text: title),
+        resultCtrl = TextEditingController(text: result),
+        regNumCtrl = TextEditingController(text: regNum),
+        dateCtrl = TextEditingController(text: date);
+
+  bool get hasContent =>
+      titleCtrl.text.trim().isNotEmpty ||
+      resultCtrl.text.trim().isNotEmpty ||
+      regNumCtrl.text.trim().isNotEmpty;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'category': category,
+        'title': titleCtrl.text.trim(),
+        'result_value': resultCtrl.text.trim(),
+        'registry_number': regNumCtrl.text.trim(),
+        'recorded_date': dateCtrl.text.trim(),
+      };
+
+  void dispose() {
+    titleCtrl.dispose();
+    resultCtrl.dispose();
+    regNumCtrl.dispose();
+    dateCtrl.dispose();
+  }
+}
+
 class AddNewDataSheet extends StatefulWidget {
   final TitleQuestApi api;
   final List<DogProfile> dogs;
@@ -31,6 +118,7 @@ class AddNewDataSheet extends StatefulWidget {
 
 class _AddNewDataSheetState extends State<AddNewDataSheet> {
   final _imagePicker = ImagePicker();
+  int _uidSeq = 0;
 
   bool _isNewDog = true;
   String? _selectedDogId;
@@ -45,30 +133,42 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     ('provenance', 'Provenance & Notes'),
   ];
 
+  static const List<(String, String)> _sportOptions = [
+    ('conformation', 'Conformation'),
+    ('agility', 'Agility'),
+    ('rally', 'Rally'),
+    ('obedience', 'Obedience'),
+    ('scent_work', 'Scent Work'),
+    ('fast_cat', 'Fast CAT'),
+    ('therapy', 'Therapy Dog'),
+  ];
+
+  static const List<(String, String)> _healthCategories = [
+    ('ofa_clearance', 'OFA / CHIC Clearance'),
+    ('dna_panel', 'DNA / Genetic Panel'),
+    ('vaccine', 'Vaccine / Titer'),
+    ('vet_exam', 'Vet / Eye / Cardiac Exam'),
+  ];
+
+  // Single-value identity & lineage fields
   final _callNameCtrl = TextEditingController();
   final _regNameCtrl = TextEditingController();
   final _breedCtrl = TextEditingController();
-  final _colorCtrl = TextEditingController();
   final _dobCtrl = TextEditingController();
-  final _akcCtrl = TextEditingController();
-  final _microchipCtrl = TextEditingController();
   String _sex = 'F';
-
-  final _eventNameCtrl = TextEditingController();
-  final _classNameCtrl = TextEditingController();
-  final _judgeNameCtrl = TextEditingController();
-  final _pointsOrLegsCtrl = TextEditingController();
-
-  final _healthTitleCtrl = TextEditingController();
-  final _healthResultCtrl = TextEditingController();
-  final _healthRegNumCtrl = TextEditingController();
-  final _progesteroneCtrl = TextEditingController();
-
   final _sireCtrl = TextEditingController();
   final _damCtrl = TextEditingController();
-  final _breederCtrl = TextEditingController();
 
-  final _notesCtrl = TextEditingController();
+  // Repeatable (+) multi-value field lists
+  final List<TextEditingController> _colorCtrls = [];
+  final List<TextEditingController> _registryCtrls = [];
+  final List<TextEditingController> _microchipCtrls = [];
+  final List<_TitleEntryDraft> _titleEntries = [];
+  final List<_HealthEntryDraft> _healthEntries = [];
+  final List<TextEditingController> _heatNoteCtrls = [];
+  final List<TextEditingController> _breederCtrls = [];
+  final List<TextEditingController> _ownerCtrls = [];
+  final List<TextEditingController> _noteCtrls = [];
 
   String _sourceSystem = 'manual';
   String _sourceReference = '';
@@ -77,12 +177,23 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   bool _saving = false;
   String? _error;
 
+  String _nextUid() => 'row_${++_uidSeq}';
+
   @override
   void initState() {
     super.initState();
     if (widget.dogs.isNotEmpty) {
       _selectedDogId = widget.dogs.first.id;
     }
+    _colorCtrls.add(TextEditingController());
+    _registryCtrls.add(TextEditingController());
+    _microchipCtrls.add(TextEditingController());
+    _titleEntries.add(_TitleEntryDraft(uid: _nextUid()));
+    _healthEntries.add(_HealthEntryDraft(uid: _nextUid()));
+    _heatNoteCtrls.add(TextEditingController());
+    _breederCtrls.add(TextEditingController());
+    _ownerCtrls.add(TextEditingController());
+    _noteCtrls.add(TextEditingController());
   }
 
   @override
@@ -90,22 +201,36 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     _callNameCtrl.dispose();
     _regNameCtrl.dispose();
     _breedCtrl.dispose();
-    _colorCtrl.dispose();
     _dobCtrl.dispose();
-    _akcCtrl.dispose();
-    _microchipCtrl.dispose();
-    _eventNameCtrl.dispose();
-    _classNameCtrl.dispose();
-    _judgeNameCtrl.dispose();
-    _pointsOrLegsCtrl.dispose();
-    _healthTitleCtrl.dispose();
-    _healthResultCtrl.dispose();
-    _healthRegNumCtrl.dispose();
-    _progesteroneCtrl.dispose();
     _sireCtrl.dispose();
     _damCtrl.dispose();
-    _breederCtrl.dispose();
-    _notesCtrl.dispose();
+    for (final c in _colorCtrls) {
+      c.dispose();
+    }
+    for (final c in _registryCtrls) {
+      c.dispose();
+    }
+    for (final c in _microchipCtrls) {
+      c.dispose();
+    }
+    for (final t in _titleEntries) {
+      t.dispose();
+    }
+    for (final h in _healthEntries) {
+      h.dispose();
+    }
+    for (final c in _heatNoteCtrls) {
+      c.dispose();
+    }
+    for (final c in _breederCtrls) {
+      c.dispose();
+    }
+    for (final c in _ownerCtrls) {
+      c.dispose();
+    }
+    for (final c in _noteCtrls) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -115,6 +240,29 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       ctrl.text = val;
     }
   }
+
+  void _populateStringList(List<TextEditingController> ctrls, List<String> incoming) {
+    final cleaned = incoming.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (cleaned.isEmpty) return;
+    int idx = 0;
+    for (final val in cleaned) {
+      if (ctrls.any((c) => c.text.trim().toLowerCase() == val.toLowerCase())) {
+        continue;
+      }
+      while (idx < ctrls.length && ctrls[idx].text.trim().isNotEmpty) {
+        idx++;
+      }
+      if (idx < ctrls.length) {
+        ctrls[idx].text = val;
+      } else {
+        ctrls.add(TextEditingController(text: val));
+      }
+      idx++;
+    }
+  }
+
+  List<String> _collectNonEmpty(List<TextEditingController> ctrls) =>
+      ctrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
 
   Future<void> _runDocumentExtraction({
     required String fileName,
@@ -130,12 +278,13 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     });
 
     try {
+      final existingNotes = _collectNonEmpty(_noteCtrls).join('\n');
       final res = await widget.api.postJson(
         '/ocr/scan',
         <String, dynamic>{
           'user_key': widget.userKey,
           'tier': widget.currentTier,
-          'raw_text': _notesCtrl.text.trim(),
+          'raw_text': existingNotes,
           'image_base64': base64Data,
           'mime_type': mimeType,
           'source_system': 'ocr_document',
@@ -143,13 +292,23 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         },
       );
 
+      final warnMsg = (res['warning'] ?? '').toString().trim();
       final parsed = (res['parsed'] as Map?) ?? res;
       if (!mounted) return;
+      if (warnMsg.isNotEmpty) {
+        _error = warnMsg;
+      }
 
       setState(() {
+        final rawOwners = parsed['owners'];
+        final ownersList = rawOwners is List
+            ? rawOwners.map((e) => e.toString()).toList()
+            : <String>[];
+
         final hasPedigree = (parsed['sire_name'] ?? '').toString().trim().isNotEmpty ||
             (parsed['dam_name'] ?? '').toString().trim().isNotEmpty ||
-            (parsed['breeder_name'] ?? '').toString().trim().isNotEmpty;
+            (parsed['breeder_name'] ?? '').toString().trim().isNotEmpty ||
+            ownersList.isNotEmpty;
         if (hasPedigree) _selectedCategories.add('pedigree');
 
         final healthList = parsed['health_records'];
@@ -159,39 +318,93 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
         final assessment = parsed['assessment'];
         if (assessment is Map &&
-            (assessment['event_name'] ?? '').toString().trim().isNotEmpty) {
+            ((assessment['event_name'] ?? '').toString().trim().isNotEmpty ||
+                (assessment['class_name'] ?? '').toString().trim().isNotEmpty)) {
           _selectedCategories.add('titles');
         }
 
         _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint']);
         _fillIfNotEmpty(_regNameCtrl, parsed['registered_name']);
         _fillIfNotEmpty(_breedCtrl, parsed['breed']);
-        _fillIfNotEmpty(_colorCtrl, parsed['color']);
         _fillIfNotEmpty(_dobCtrl, parsed['date_of_birth']);
-        _fillIfNotEmpty(_akcCtrl, parsed['akc_number']);
-        _fillIfNotEmpty(_microchipCtrl, parsed['microchip_number']);
         final s = (parsed['sex'] ?? '').toString().trim().toUpperCase();
         if (s == 'M' || s == 'F') _sex = s;
 
+        final rawColors = (parsed['color'] ?? '').toString().split(',');
+        _populateStringList(_colorCtrls, rawColors);
+
+        final regNums = <String>[
+          (parsed['akc_number'] ?? '').toString(),
+          (parsed['dna_profile_number'] ?? '').toString(),
+          (parsed['chic_number'] ?? '').toString(),
+        ];
+        _populateStringList(_registryCtrls, regNums);
+
+        final chips = (parsed['microchip_number'] ?? '').toString().split(',');
+        _populateStringList(_microchipCtrls, chips);
+
         _fillIfNotEmpty(_sireCtrl, parsed['sire_name']);
         _fillIfNotEmpty(_damCtrl, parsed['dam_name']);
-        _fillIfNotEmpty(_breederCtrl, parsed['breeder_name']);
+        _populateStringList(
+          _breederCtrls,
+          (parsed['breeder_name'] ?? '').toString().split(','),
+        );
+        _populateStringList(_ownerCtrls, ownersList);
 
         if (assessment is Map) {
-          _fillIfNotEmpty(_eventNameCtrl, assessment['event_name']);
-          _fillIfNotEmpty(_classNameCtrl, assessment['class_name']);
-          _fillIfNotEmpty(_judgeNameCtrl, assessment['evaluator_name']);
-          _fillIfNotEmpty(_pointsOrLegsCtrl, assessment['score']);
+          final evName = (assessment['event_name'] ?? '').toString().trim();
+          final clsName = (assessment['class_name'] ?? '').toString().trim();
+          if (evName.isNotEmpty || clsName.isNotEmpty) {
+            final target = _titleEntries.firstWhere(
+              (t) => !t.hasContent,
+              orElse: () {
+                final added = _TitleEntryDraft(uid: _nextUid());
+                _titleEntries.add(added);
+                return added;
+              },
+            );
+            _fillIfNotEmpty(target.eventNameCtrl, evName);
+            _fillIfNotEmpty(target.eventDateCtrl, assessment['event_date']);
+            _fillIfNotEmpty(target.classNameCtrl, clsName);
+            _fillIfNotEmpty(target.judgeNameCtrl, assessment['evaluator_name']);
+            _fillIfNotEmpty(target.pointsOrLegsCtrl, assessment['score']);
+          }
         }
 
-        if (healthList is List && healthList.isNotEmpty && healthList.first is Map) {
-          final firstH = healthList.first as Map;
-          _fillIfNotEmpty(_healthTitleCtrl, firstH['title']);
-          _fillIfNotEmpty(_healthResultCtrl, firstH['result_value']);
-          _fillIfNotEmpty(_healthRegNumCtrl, firstH['registry_number']);
+        if (healthList is List && healthList.isNotEmpty) {
+          for (final rawH in healthList) {
+            if (rawH is Map) {
+              final hTitle = (rawH['title'] ?? '').toString().trim();
+              final hRes = (rawH['result_value'] ?? '').toString().trim();
+              final hReg = (rawH['registry_number'] ?? '').toString().trim();
+              if (hTitle.isEmpty && hRes.isEmpty && hReg.isEmpty) continue;
+
+              final rawCat = (rawH['category'] ?? 'ofa_clearance').toString().trim();
+              final validCat = _healthCategories.any((c) => c.$1 == rawCat)
+                  ? rawCat
+                  : 'ofa_clearance';
+
+              final targetH = _healthEntries.firstWhere(
+                (h) => !h.hasContent,
+                orElse: () {
+                  final added = _HealthEntryDraft(uid: _nextUid());
+                  _healthEntries.add(added);
+                  return added;
+                },
+              );
+              targetH.category = validCat;
+              _fillIfNotEmpty(targetH.titleCtrl, hTitle);
+              _fillIfNotEmpty(targetH.resultCtrl, hRes);
+              _fillIfNotEmpty(targetH.regNumCtrl, hReg);
+              _fillIfNotEmpty(targetH.dateCtrl, rawH['recorded_date']);
+            }
+          }
         }
 
-        _fillIfNotEmpty(_notesCtrl, parsed['notes'] ?? parsed['extracted_text']);
+        final docNote = (parsed['notes'] ?? parsed['extracted_text'] ?? '').toString().trim();
+        if (docNote.isNotEmpty) {
+          _populateStringList(_noteCtrls, [docNote]);
+        }
       });
     } catch (e) {
       if (mounted) {
@@ -263,27 +476,47 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     });
 
     try {
+      final colors = _collectNonEmpty(_colorCtrls);
+      final registries = _collectNonEmpty(_registryCtrls);
+      final microchips = _collectNonEmpty(_microchipCtrls);
+      final breeders = _collectNonEmpty(_breederCtrls);
+      final owners = _collectNonEmpty(_ownerCtrls);
+      final heatNotes = _collectNonEmpty(_heatNoteCtrls);
+      final notesList = _collectNonEmpty(_noteCtrls);
+
+      final titleMaps = _titleEntries
+          .where((t) => t.hasContent)
+          .map((t) => t.toJson())
+          .toList();
+
+      final healthMaps = _healthEntries
+          .where((h) => h.hasContent)
+          .map((h) => h.toJson())
+          .toList();
+
       Map<String, dynamic> payload = <String, dynamic>{
         'call_name': _callNameCtrl.text.trim(),
         'registered_name': _regNameCtrl.text.trim(),
         'breed': _breedCtrl.text.trim(),
-        'color': _colorCtrl.text.trim(),
+        'color': colors.join(', '),
+        'colors': colors,
         'sex': _sex,
         if (_dobCtrl.text.trim().isNotEmpty) 'date_of_birth': _dobCtrl.text.trim(),
-        'akc_number': _akcCtrl.text.trim(),
-        'microchip_number': _microchipCtrl.text.trim(),
+        'akc_number': registries.isNotEmpty ? registries.first : '',
+        'extra_registries': registries,
+        'microchip_number': microchips.join(', '),
+        'microchips': microchips,
         'sire_name': _sireCtrl.text.trim(),
         'dam_name': _damCtrl.text.trim(),
-        'breeder_name': _breederCtrl.text.trim(),
-        'event_name': _eventNameCtrl.text.trim(),
-        'class_name': _classNameCtrl.text.trim(),
-        'judge_name': _judgeNameCtrl.text.trim(),
-        'points_or_legs': _pointsOrLegsCtrl.text.trim(),
-        'health_title': _healthTitleCtrl.text.trim(),
-        'health_result': _healthResultCtrl.text.trim(),
-        'health_registry_number': _healthRegNumCtrl.text.trim(),
-        'progesterone_notes': _progesteroneCtrl.text.trim(),
-        'notes': _notesCtrl.text.trim(),
+        'breeder_name': breeders.join(', '),
+        'breeders': breeders,
+        'owners': owners,
+        'title_entries': titleMaps,
+        'health_entries': healthMaps,
+        'heat_notes': heatNotes,
+        'progesterone_notes': heatNotes.join(' | '),
+        'notes_list': notesList,
+        'notes': notesList.join('\n'),
         'source_system': _sourceSystem,
         'source_reference': _sourceReference,
         'imported_at': DateTime.now().toUtc().toIso8601String(),
@@ -322,6 +555,307 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     }
   }
 
+  Widget _buildRepeatableStringSection({
+    required String headerLabel,
+    required String fieldLabelPrefix,
+    required String hintText,
+    required List<TextEditingController> controllers,
+    required String addTooltip,
+    int maxLines = 1,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              headerLabel,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              ),
+              onPressed: () => setState(() => controllers.add(TextEditingController())),
+              icon: const Icon(Icons.add_circle_outline, size: 16),
+              label: Text(addTooltip, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ...List.generate(controllers.length, (idx) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controllers[idx],
+                    maxLines: maxLines,
+                    decoration: InputDecoration(
+                      labelText: controllers.length > 1
+                          ? '$fieldLabelPrefix #${idx + 1}'
+                          : fieldLabelPrefix,
+                      hintText: hintText,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (controllers.length > 1) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Remove row',
+                    onPressed: () {
+                      setState(() {
+                        final removed = controllers.removeAt(idx);
+                        removed.dispose();
+                      });
+                    },
+                    icon: Icon(Icons.remove_circle_outline, size: 20, color: Colors.red.shade600),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildTitleEntryCard(int idx, _TitleEntryDraft item) {
+    return Container(
+      key: ValueKey(item.uid),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Title / Event #${idx + 1}',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+              ),
+              if (_titleEntries.length > 1)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Remove Title / Event',
+                  onPressed: () {
+                    setState(() {
+                      final removed = _titleEntries.removeAt(idx);
+                      removed.dispose();
+                    });
+                  },
+                  icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade700),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('${item.uid}_sport_${item.sport}'),
+                  initialValue: item.sport,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Sport',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: _sportOptions
+                      .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$2, style: const TextStyle(fontSize: 13))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => item.sport = v);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: item.eventDateCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Date (YYYY-MM-DD)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: item.eventNameCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Trial / Show / Host Club Name',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: item.classNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Class / Element / Title',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: item.judgeNameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Judge / Evaluator',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: item.pointsOrLegsCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Points / Legs / Score',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHealthEntryCard(int idx, _HealthEntryDraft item) {
+    return Container(
+      key: ValueKey(item.uid),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Clearance / Exam #${idx + 1}',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+              ),
+              if (_healthEntries.length > 1)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Remove Clearance / Exam',
+                  onPressed: () {
+                    setState(() {
+                      final removed = _healthEntries.removeAt(idx);
+                      removed.dispose();
+                    });
+                  },
+                  icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade700),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('${item.uid}_cat_${item.category}'),
+                  initialValue: item.category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Record Type',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: _healthCategories
+                      .map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2, style: const TextStyle(fontSize: 12.5))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => item.category = v);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: item.dateCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Date (YYYY-MM-DD)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: item.titleCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Clearance / Test / Vaccine Title (e.g. OFA Hips, CAER Eyes, Rabies)',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: item.resultCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Result / Grade (e.g. Excellent, Normal, Clear)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: item.regNumCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'OFA / DNA / Cert #',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -351,7 +885,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 ],
               ),
               const Text(
-                'Select New or Current Dog, choose data categories, load a document to auto-populate, and edit any field manually.',
+                'Select New or Current Dog, choose categories, load a document to auto-populate, or tap + on any multi-value section to add multiple entries at once.',
                 style: TextStyle(fontSize: 12, color: Colors.blueGrey),
               ),
               const SizedBox(height: 12),
@@ -477,7 +1011,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     if (_attachedFileName != null && !_parsingDoc) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Auto-populated from $_attachedFileName — review or edit any field below.',
+                        'Auto-populated from $_attachedFileName — review, edit, or tap + to add more rows below.',
                         style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF059669)),
                       ),
                     ],
@@ -486,8 +1020,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               ),
               const SizedBox(height: 14),
 
+              // === IDENTIFICATION ===
               if (_selectedCategories.contains('identification')) ...[
-                const Text('Identification', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const Text('Identification', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _callNameCtrl,
@@ -502,6 +1037,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 Row(
                   children: [
                     Expanded(
+                      flex: 2,
                       child: TextField(
                         controller: _breedCtrl,
                         decoration: const InputDecoration(labelText: 'Breed', border: OutlineInputBorder(), isDense: true),
@@ -509,25 +1045,15 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
-                        controller: _colorCtrl,
-                        decoration: const InputDecoration(labelText: 'Coat Color (e.g. Cream, Golden)', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
+                      flex: 2,
                       child: TextField(
                         controller: _dobCtrl,
-                        decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
+                        decoration: const InputDecoration(labelText: 'DOB (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
                       ),
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 115,
+                      width: 108,
                       child: DropdownButtonFormField<String>(
                         key: ValueKey('add_data_sex_$_sex'),
                         initialValue: _sex,
@@ -543,95 +1069,104 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _akcCtrl,
-                        decoration: const InputDecoration(labelText: 'AKC / Registry #', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _microchipCtrl,
-                        decoration: const InputDecoration(labelText: 'Microchip #', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 10),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Coat Colors / Markings',
+                  fieldLabelPrefix: 'Coat Color / Marking',
+                  hintText: 'e.g., Golden, Cream, Black Tri',
+                  controllers: _colorCtrls,
+                  addTooltip: 'Add Color',
                 ),
-                const SizedBox(height: 12),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Registry & DNA Numbers (AKC, UKC, ASCA, DNA)',
+                  fieldLabelPrefix: 'Registry / DNA #',
+                  hintText: 'e.g., SR12345601 or UKC P987654',
+                  controllers: _registryCtrls,
+                  addTooltip: 'Add Registry #',
+                ),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Microchip / Tattoo Numbers',
+                  fieldLabelPrefix: 'Microchip / Tattoo #',
+                  hintText: 'e.g., 985112009876543',
+                  controllers: _microchipCtrls,
+                  addTooltip: 'Add Microchip #',
+                ),
+                const Divider(height: 18),
               ],
 
+              // === TITLES & RESULTS ===
               if (_selectedCategories.contains('titles')) ...[
-                const Text('Titles & Results', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _eventNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Trial / Show / Event Name', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 8),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _classNameCtrl,
-                        decoration: const InputDecoration(labelText: 'Class / Element / Title', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _judgeNameCtrl,
-                        decoration: const InputDecoration(labelText: 'Judge / Evaluator', border: OutlineInputBorder(), isDense: true),
-                      ),
+                    const Text('Titles & Event Results', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => setState(() => _titleEntries.add(_TitleEntryDraft(uid: _nextUid()))),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add Title / Event', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _pointsOrLegsCtrl,
-                  decoration: const InputDecoration(labelText: 'Points / Legs / Score', border: OutlineInputBorder(), isDense: true),
+                ...List.generate(
+                  _titleEntries.length,
+                  (idx) => _buildTitleEntryCard(idx, _titleEntries[idx]),
                 ),
-                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _titleEntries.add(_TitleEntryDraft(uid: _nextUid()))),
+                    icon: const Icon(Icons.add_circle_outline, size: 17),
+                    label: const Text('Add Another Title / Event'),
+                  ),
+                ),
+                const Divider(height: 18),
               ],
 
+              // === HEALTH, CLEARANCES & HEAT ===
               if (_selectedCategories.contains('health')) ...[
-                const Text('Health, Clearances & Heat Cycles', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _healthTitleCtrl,
-                  decoration: const InputDecoration(labelText: 'Clearance / Test / Exam Title', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 8),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _healthResultCtrl,
-                        decoration: const InputDecoration(labelText: 'Result / Grade', border: OutlineInputBorder(), isDense: true),
-                      ),
+                    const Expanded(
+                      child: Text('Health, Clearances & Exams', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _healthRegNumCtrl,
-                        decoration: const InputDecoration(labelText: 'OFA / DNA / Cert #', border: OutlineInputBorder(), isDense: true),
-                      ),
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => setState(() => _healthEntries.add(_HealthEntryDraft(uid: _nextUid()))),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add Clearance / Exam', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _progesteroneCtrl,
-                  decoration: const InputDecoration(labelText: 'Heat / Progesterone / Whelping Notes', border: OutlineInputBorder(), isDense: true),
+                ...List.generate(
+                  _healthEntries.length,
+                  (idx) => _buildHealthEntryCard(idx, _healthEntries[idx]),
                 ),
-                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _healthEntries.add(_HealthEntryDraft(uid: _nextUid()))),
+                    icon: const Icon(Icons.add_circle_outline, size: 17),
+                    label: const Text('Add Another Clearance / Test / Exam'),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Heat Cycles, Progesterone & Whelping Readings',
+                  fieldLabelPrefix: 'Heat / Progesterone Reading',
+                  hintText: 'e.g., 2026-11-14 • Progesterone 5.4 ng/mL (Ovulation)',
+                  controllers: _heatNoteCtrls,
+                  addTooltip: 'Add Heat / Prog Entry',
+                ),
+                const Divider(height: 18),
               ],
 
+              // === PEDIGREE & LINEAGE ===
               if (_selectedCategories.contains('pedigree')) ...[
-                const Text('Pedigree & Lineage', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const Text('Pedigree & Lineage', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _sireCtrl,
@@ -642,22 +1177,32 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                   controller: _damCtrl,
                   decoration: const InputDecoration(labelText: 'Dam', border: OutlineInputBorder(), isDense: true),
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _breederCtrl,
-                  decoration: const InputDecoration(labelText: 'Breeder', border: OutlineInputBorder(), isDense: true),
+                const SizedBox(height: 10),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Breeders / Co-Breeders',
+                  fieldLabelPrefix: 'Breeder',
+                  hintText: 'Breeder or Co-Breeder full name',
+                  controllers: _breederCtrls,
+                  addTooltip: 'Add Co-Breeder',
                 ),
-                const SizedBox(height: 12),
+                _buildRepeatableStringSection(
+                  headerLabel: 'Owners / Co-Owners',
+                  fieldLabelPrefix: 'Owner / Co-Owner',
+                  hintText: 'Registered owner or co-owner name',
+                  controllers: _ownerCtrls,
+                  addTooltip: 'Add Co-Owner',
+                ),
+                const Divider(height: 18),
               ],
 
-              if (_selectedCategories.contains('provenance')) ...[
-                const Text('Provenance & Notes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                const SizedBox(height: 8),
-              ],
-              TextField(
-                controller: _notesCtrl,
+              // === PROVENANCE & NOTES ===
+              _buildRepeatableStringSection(
+                headerLabel: 'Provenance Links & Notes',
+                fieldLabelPrefix: 'Note or Source URL',
+                hintText: 'OFA URL, K9-Data link, Embark link, or ringside/clinic note',
+                controllers: _noteCtrls,
+                addTooltip: 'Add Note / Link',
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Notes / Additional Details', border: OutlineInputBorder(), isDense: true),
               ),
 
               if (_error != null) ...[
@@ -667,7 +1212,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               const SizedBox(height: 16),
 
               K9TactileButton(
-                label: _saving ? 'Saving Data...' : 'Save Data to Profile',
+                label: _saving ? 'Saving All Entries...' : 'Save Data to Profile',
                 icon: Icons.save_outlined,
                 variant: K9TactileVariant.primary,
                 borderColor: const Color(0xFFD97706),
