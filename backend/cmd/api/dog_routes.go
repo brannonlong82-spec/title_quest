@@ -6,7 +6,8 @@ import (
 "encoding/json"
 "fmt"
 "log"
-"net/http"`n`t"os"
+"net/http"
+	"os"
 "strings"
 "sync"
 "time"
@@ -90,6 +91,9 @@ return dogs
 }
 
 func maxDogsForTier(tier string) int {
+if strings.EqualFold(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")), "true") {
+return 9999
+}
 switch strings.ToLower(strings.TrimSpace(tier)) {
 case "basic":
 return 1
@@ -98,23 +102,10 @@ return 3
 case "gold", "beta", "lifetime_gold":
 return 9999
 case "trial", "free":
-// Trial/free aligns with chosen tier; defaults to Basic (1) if unspecified
 return 1
 default:
 return 1
 }
-}
-switch strings.ToLower(strings.TrimSpace(tier)) {
-case "beta", "lifetime_gold", "gold":
-return 9999
-case "silver":
-return 4
-case "basic":
-return 1
-case "trial", "free":
-return 2
-default:
-return 9999
 }
 }
 
