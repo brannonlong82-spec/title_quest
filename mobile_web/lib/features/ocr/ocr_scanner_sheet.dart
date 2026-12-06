@@ -48,9 +48,9 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
     try {
       final XFile? picked = await _picker.pickImage(
         source: source,
-        maxWidth: 1800,
-        maxHeight: 1800,
-        imageQuality: 88,
+        maxWidth: 2200,
+        maxHeight: 2200,
+        imageQuality: 90,
       );
       if (picked == null) {
         return;
@@ -401,8 +401,8 @@ class _OcrScannerSheetState extends State<OcrScannerSheet> {
                 borderRadius: BorderRadius.circular(12),
                 child: Image.memory(
                   _importedBytes!,
-                  height: 150,
-                  fit: BoxFit.cover,
+                  height: 220,
+                  fit: BoxFit.contain,
                 ),
               ),
               const SizedBox(height: 4),
