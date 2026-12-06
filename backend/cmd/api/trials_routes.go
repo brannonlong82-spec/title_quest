@@ -3,7 +3,7 @@ package main
 import (
 "bytes"
 "context"
-"encoding/json"
+"encoding/json"`n`t"log"
 "fmt"
 "io"
 "net/http"
@@ -473,7 +473,7 @@ ctx, cancel := context.WithTimeout(r.Context(), 38*time.Second)
 defer cancel()
 
 aiEvents, sources, err := queryGeminiEvents(ctx, apiKey, req)
-if err == nil && len(aiEvents) > 0 {
+if err != nil { log.Printf("ai-discover gemini fallback: %v", err) }`n`t`t\t\tif err == nil && len(aiEvents) > 0 {
 filtered := filterEventsLocal(aiEvents, req.State, req.Sport, req.MaxMiles)
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{

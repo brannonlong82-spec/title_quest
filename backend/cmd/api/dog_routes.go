@@ -6,7 +6,7 @@ import (
 "encoding/json"
 "fmt"
 "log"
-"net/http"
+"net/http"`n`t"os"
 "strings"
 "sync"
 "time"
@@ -87,6 +87,24 @@ dogs[i].ShowsEntered = len(logs)
 dogs[i].Judges = judges
 }
 return dogs
+}
+
+func maxDogsForTier(tier string) int {
+if strings.EqualFold(strings.TrimSpace(os.Getenv("BETA_TIER_ENABLED")), "true") {
+return 9999
+}
+switch strings.ToLower(strings.TrimSpace(tier)) {
+case "beta", "lifetime_gold", "gold":
+return 9999
+case "silver":
+return 4
+case "basic":
+return 1
+case "trial", "free":
+return 2
+default:
+return 9999
+}
 }
 
 func registerDogRoutes(mux *http.ServeMux, repo *db.Repository) {
