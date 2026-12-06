@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import 'event_reminders.dart';
 import 'events_calendar_view.dart';
 import 'show_day_live_tab.dart';
 import 'trial_event_card.dart';
@@ -47,6 +48,7 @@ class _TrialsViewState extends State<TrialsView> {
   bool _locating = false;
 
   bool _loading = true;
+  bool _onlyWatched = false;
   String _statusMessage = 'Checking verified schedules & live portals...';
 
   List<JsonObj> _events = [];
@@ -375,7 +377,7 @@ class _TrialsViewState extends State<TrialsView> {
       final seen = (dog.judges as List<dynamic>).map((j) => j.toString().toLowerCase()).toSet();
       for (final j in judges) {
         if (j.toString().isNotEmpty && !seen.contains(j.toLowerCase())) {
-          alerts.add('Unseen Judge $j for ${dog.callName} (${dog.targetCode})');
+          alerts.add('Unseen Judge $j • ${dog.callName}');
           break;
         }
       }

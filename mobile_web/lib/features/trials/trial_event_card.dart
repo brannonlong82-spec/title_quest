@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import 'event_reminders.dart';
 
 List<JsonObj> buildOfflinePortalEvents(String originText, String selectedState) {
   final String cleanOrigin = originText.trim().isEmpty ? 'United States' : originText.trim();
@@ -73,6 +74,23 @@ class TrialEventCard extends StatelessWidget {
     required this.onOpenRegistration,
   });
 
+  Widget _badge(String text, Color bg, Color fg, {Color? border}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+        border: border != null ? Border.all(color: border) : null,
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: fg),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMajor = event['is_major_cluster'] == true;
@@ -83,94 +101,157 @@ class TrialEventCard extends StatelessWidget {
     final sports = (event['sports_offered'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     final neededDogs = (event['needed_for_dogs'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     final dist = event['distance_miles'];
+    final visibleAlerts = unseenAlerts.take(2).toList();
+    final extraAlertsCount = unseenAlerts.length - visibleAlerts.length;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                if (isVerifiedDb)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFA7F3D0)),
-                    ),
-                    child: const Text(
-                      'VERIFIED SCHEDULE',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
-                    ),
-                  ),
-                if (isPortal)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF93C5FD)),
-                    ),
-                    child: const Text(
-                      'LIVE PORTAL',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A)),
-                    ),
-                  ),
-                if (isFeatured)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: Colors.amber.shade200, borderRadius: BorderRadius.circular(6)),
-                    child: const Text('FEATURED CLUB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-                  ),
-                if (isMajor && !isPortal)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(6)),
-                    child: const Text(
-                      '3–5 PT MAJOR CLUSTER',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
-                    ),
-                  ),
+                Wrap(
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [
+                    if (isVerifiedDb)
+                      _badge(
+                        'VERIFIED SCHEDULE',
+                        const Color(0xFFECFDF5),
+                        const Color(0xFF065F46),
+                        border: const Color(0xFFA7F3D0),
+                      ),
+                    if (isPortal)
+                      _badge(
+                        'LIVE PORTAL',
+                        const Color(0xFFEFF6FF),
+                        const Color(0xFF1E3A8A),
+                        border: const Color(0xFF93C5FD),
+                      ),
+                    if (isFeatured)
+                      _badge('FEATURED CLUB', Colors.amber.shade200, const Color(0xFF78350F)),
+                    if (isMajor && !isPortal)
+                      _badge('3–5 PT MAJOR CLUSTER', Colors.blue.shade100, const Color(0xFF1E3A8A)),
+                  ],
+                ),
                 const Spacer(),
                 if (dist != null && dist != 0)
                   Text(
                     '~$dist mi',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.blueGrey),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.blueGrey),
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text((event['title'] ?? '').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(
+              (event['title'] ?? '').toString(),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+            ),
             Text(
               '${event['host_club']} • ${event['city_state']}',
               style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
             ),
             if (aiReason.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Text(
                   aiReason,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
                 ),
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 7),
+            ValueListenableBuilder<int>(
+              valueListenable: EventReminderStore.instance.revision,
+              builder: (_, __, _) {
+                final bool watched = EventReminderStore.instance.isWatched(event);
+                final String summary = EventReminderStore.instance.reminderSummary(event);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: watched ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: watched ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        watched ? Icons.notifications_active : Icons.notifications_none,
+                        size: 15,
+                        color: watched ? const Color(0xFFB45309) : Colors.blueGrey,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          summary,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: watched ? const Color(0xFF78350F) : const Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () async {
+                          await EventReminderStore.instance.toggleWatchWithNotification(event);
+                          final bool nowWatched = EventReminderStore.instance.isWatched(event);
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                nowWatched
+                                    ? 'Watching ${event['title'] ?? 'event'} — opening & closing reminders enabled'
+                                    : 'Removed ${event['title'] ?? 'event'} from Watchlist',
+                              ),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: watched ? const Color(0xFFFEF3C7) : Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: watched ? const Color(0xFFD97706) : const Color(0xFFCBD5E1),
+                            ),
+                          ),
+                          child: Text(
+                            watched ? 'Watching' : 'Watch',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: watched ? const Color(0xFF92400E) : const Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
             Row(
               children: [
-                const Icon(Icons.event, size: 15, color: Colors.teal),
+                const Icon(Icons.event, size: 14, color: Colors.teal),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -178,63 +259,77 @@ class TrialEventCard extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                 ),
-                const Icon(Icons.timer_outlined, size: 15, color: Colors.deepOrange),
+                const Icon(Icons.timer_outlined, size: 14, color: Colors.deepOrange),
                 const SizedBox(width: 4),
                 Text(
                   '${event['closes_in']}',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.deepOrange),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.deepOrange),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ...neededDogs.map(
-                  (dogName) => Chip(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: const Color(0xFFFEF3C7),
-                    label: Text(
+            if (neededDogs.isNotEmpty || sports.isNotEmpty || visibleAlerts.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  ...neededDogs.map(
+                    (dogName) => _badge(
                       'Needed: $dogName',
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+                      const Color(0xFFFEF3C7),
+                      const Color(0xFF78350F),
                     ),
                   ),
-                ),
-                ...sports.map(
-                  (s) => Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Text(s.toUpperCase(), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-                ...unseenAlerts.map(
-                  (alert) => Chip(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: Colors.green.shade100,
-                    avatar: const Icon(Icons.verified_user, size: 14, color: Colors.green),
-                    label: Text(
-                      alert,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green.shade900),
+                  ...sports.map(
+                    (s) => _badge(
+                      s.toUpperCase(),
+                      const Color(0xFFF1F5F9),
+                      const Color(0xFF334155),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const Divider(height: 18),
+                  ...visibleAlerts.map(
+                    (alert) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.green.shade300),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.verified_user, size: 12, color: Colors.green.shade800),
+                          const SizedBox(width: 4),
+                          Text(
+                            alert,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Colors.green.shade900),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (extraAlertsCount > 0)
+                    _badge('+$extraAlertsCount more judges', Colors.green.shade50, Colors.green.shade900),
+                ],
+              ),
+            ],
+            const Divider(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (!isPortal) ...[
                   OutlinedButton.icon(
                     onPressed: onAddToSchedule,
-                    icon: const Icon(Icons.add_task, size: 16),
+                    icon: const Icon(Icons.add_task, size: 15),
                     label: const Text('Add to Schedule', style: TextStyle(fontSize: 12)),
                   ),
                   const SizedBox(width: 8),
                 ],
                 FilledButton.icon(
                   onPressed: onOpenRegistration,
-                  icon: const Icon(Icons.open_in_new, size: 16),
+                  icon: const Icon(Icons.open_in_new, size: 15),
                   label: Text(
                     isPortal
                         ? 'Search on ${event['registration_site'] ?? 'Portal'}'
