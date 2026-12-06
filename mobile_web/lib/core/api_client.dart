@@ -39,7 +39,7 @@ class TitleQuestApi {
     String? errorMsg,
     bool useBodyError = false,
   }) async {
-    final uri = Uri.parse('${baseUrl}path').replace(queryParameters: query);
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final res = await http.get(uri, headers: headers);
     if (res.statusCode != 200) {
       if (useBodyError && res.body.isNotEmpty) throw Exception(res.body);
@@ -53,7 +53,7 @@ class TitleQuestApi {
     Map<String, String>? query,
     String? errorMsg,
   }) async {
-    final uri = Uri.parse('${baseUrl}path').replace(queryParameters: query);
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final res = await http.get(uri, headers: headers);
     if (res.statusCode != 200) {
       throw Exception(errorMsg ?? 'GET $path failed (${res.statusCode})');
@@ -69,7 +69,7 @@ class TitleQuestApi {
     bool useBodyError = false,
   }) async {
     final res = await http.post(
-      Uri.parse('${baseUrl}path'),
+      Uri.parse('$baseUrl$path'),
       headers: headers,
       body: jsonEncode(body),
     );
@@ -88,7 +88,7 @@ class TitleQuestApi {
     bool useBodyError = false,
   }) async {
     final res = await http.put(
-      Uri.parse('${baseUrl}path'),
+      Uri.parse('$baseUrl$path'),
       headers: headers,
       body: jsonEncode(body),
     );
@@ -104,7 +104,7 @@ class TitleQuestApi {
     String? errorMsg,
     bool useBodyError = false,
   }) async {
-    final res = await http.delete(Uri.parse('${baseUrl}path'), headers: headers);
+    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: headers);
     if (res.statusCode != 200) {
       if (useBodyError && res.body.isNotEmpty) throw Exception(res.body);
       throw Exception(errorMsg ?? 'DELETE $path failed (${res.statusCode})');
