@@ -147,7 +147,7 @@ Notes:           strings.TrimSpace(rawText),
 
 func callGeminiVisionExtractor(ctx context.Context, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
 preferred := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
-if preferred == "" {
+if preferred == "" || strings.HasPrefix(preferred, "gemini-2.5") || strings.HasPrefix(preferred, "gemini-2.0") || strings.HasPrefix(preferred, "gemini-1.5") {
 preferred = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 }
 candidates := []string{}
