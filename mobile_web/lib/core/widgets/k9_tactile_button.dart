@@ -13,6 +13,8 @@ class K9TactileButton extends StatefulWidget {
   final IconData? icon;
   final VoidCallback? onPressed;
   final K9TactileVariant variant;
+  final Color? borderColor;
+  final double? borderWidth;
   final bool textured;
   final bool outdoorMode;
   final bool compact;
@@ -26,6 +28,8 @@ class K9TactileButton extends StatefulWidget {
     this.icon,
     required this.onPressed,
     this.variant = K9TactileVariant.primary,
+    this.borderColor,
+    this.borderWidth,
     this.textured = true,
     this.outdoorMode = false,
     this.compact = false,
@@ -128,38 +132,26 @@ class _K9TactileButtonState extends State<K9TactileButton> {
     }
   }
 
-  Border _borderSide() {
-    if (widget.outdoorMode) {
-      return Border.all(
-        color: Colors.black,
-        width: 2.0,
-      );
-    }
-    if (!_enabled) {
-      return Border.all(color: const Color(0xFFCBD5E1), width: 1.0);
-    }
+  Color _defaultBorderColor() {
+    if (widget.outdoorMode) return Colors.black;
+    if (!_enabled) return const Color(0xFFCBD5E1);
     switch (widget.variant) {
       case K9TactileVariant.primary:
-        return Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-          width: 1.0,
-        );
+        return const Color(0xFF93C5FD).withValues(alpha: 0.55);
       case K9TactileVariant.gold:
-        return Border.all(
-          color: const Color(0xFFFEF3C7).withValues(alpha: 0.55),
-          width: 1.0,
-        );
+        return const Color(0xFF92400E).withValues(alpha: 0.72);
       case K9TactileVariant.tonal:
-        return Border.all(
-          color: const Color(0xFFBFDBFE),
-          width: 1.2,
-        );
+        return const Color(0xFF93C5FD);
       case K9TactileVariant.outlined:
-        return Border.all(
-          color: _hovered ? const Color(0xFF1E3A8A) : const Color(0xFFCBD5E1),
-          width: 1.4,
-        );
+        return _hovered ? const Color(0xFF1E3A8A) : const Color(0xFF64748B);
     }
+  }
+
+  Border _borderSide() {
+    final color = widget.borderColor ?? _defaultBorderColor();
+    final width = widget.borderWidth ??
+        (widget.outdoorMode ? 2.2 : (widget.compact ? 1.25 : 1.5));
+    return Border.all(color: color, width: width);
   }
 
   List<BoxShadow> _shadows() {
@@ -173,11 +165,11 @@ class _K9TactileButtonState extends State<K9TactileButton> {
         shadowColor = const Color(0xFF0F172A).withValues(alpha: _pressed ? 0.14 : 0.24);
         break;
       case K9TactileVariant.gold:
-        shadowColor = const Color(0xFFB45309).withValues(alpha: _pressed ? 0.16 : 0.30);
+        shadowColor = const Color(0xFFB45309).withValues(alpha: _pressed ? 0.18 : 0.32);
         break;
       case K9TactileVariant.tonal:
       case K9TactileVariant.outlined:
-        shadowColor = const Color(0xFF0F172A).withValues(alpha: _pressed ? 0.04 : 0.08);
+        shadowColor = const Color(0xFF0F172A).withValues(alpha: _pressed ? 0.05 : 0.10);
         break;
     }
 
@@ -221,6 +213,7 @@ class _K9TactileButtonState extends State<K9TactileButton> {
           child: Text(
             widget.label,
             maxLines: 1,
+            softWrap: false,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: fg,
@@ -316,13 +309,12 @@ class _TactileTexturePainter extends CustomPainter {
       );
     }
 
-    // Subtle top rim highlight for tactile bevel feel
     final highlightPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          tintColor.withValues(alpha: 0.14),
+          tintColor.withValues(alpha: 0.16),
           tintColor.withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.45));

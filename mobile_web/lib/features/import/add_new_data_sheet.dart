@@ -223,15 +223,14 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
   Future<void> _pickFileDocument() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
-        withData: true,
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'],
       );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      final bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) return;
+      if (files.isEmpty) return;
+      final file = files.first;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return;
 
       final lower = file.name.toLowerCase();
       String mime = 'application/octet-stream';
