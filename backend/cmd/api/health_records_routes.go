@@ -3,6 +3,7 @@ package main
 import (
 "context"
 "encoding/json"
+"fmt"
 "net/http"
 "strings"
 "sync"
@@ -39,6 +40,19 @@ w.WriteHeader(status)
 _ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
+func normalizeOptionalDate(raw string) (string, any, error) {
+trimmed := strings.TrimSpace(raw)
+if trimmed == "" {
+return "", nil, nil
+}
+parsed, err := time.Parse("2006-01-02", trimmed)
+if err != nil {
+return "", nil, fmt.Errorf("expected YYYY-MM-DD date, got %q", trimmed)
+}
+formatted := parsed.Format("2006-01-02")
+return formatted, formatted, nil
+}
+
 func registerHealthRecordsRoutes(mux *http.ServeMux, repo *db.Repository) {
 if repo != nil && repo.Pool() != nil {
 ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -60,6 +74,8 @@ imported_at TIMESTAMPTZ,
 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE dog_health_records
+ADD COLUMN IF NOT EXISTS source_system TEXT NOT NULL DEFAULT '',
+ADD COLUMN IF NOT EXISTS source_reference TEXT NOT NULL DEFAULT '',
 ADD COLUMN IF NOT EXISTS imported_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_dog_health_dog_id ON dog_health_records(dog_id);
 CREATE INDEX IF NOT EXISTS idx_dog_health_user_id ON dog_health_records(user_id);
@@ -86,7 +102,7 @@ var qErr error
 if dogID != "" {
 rows, qErr = repo.Pool().Query(r.Context(), `
 SELECT id::text, dog_id, record_type, title, result_or_status, cert_number,
-       administered_date, next_due_date, notes,
+       administered_date::text, next_due_date::text, notes,
        COALESCE(source_system, ''), COALESCE(source_reference, ''),
        COALESCE(TO_CHAR(imported_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
        TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
@@ -96,7 +112,7 @@ ORDER BY created_at DESC`, userID, dogID)
 } else {
 rows, qErr = repo.Pool().Query(r.Context(), `
 SELECT id::text, dog_id, record_type, title, result_or_status, cert_number,
-       administered_date, next_due_date, notes,
+       administered_date::text, next_due_date::text, notes,
        COALESCE(source_system, ''), COALESCE(source_reference, ''),
        COALESCE(TO_CHAR(imported_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
        TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
@@ -190,6 +206,20 @@ in.Title = "Health Record"
 in.SourceSystem = strings.TrimSpace(in.SourceSystem)
 in.SourceReference = strings.TrimSpace(in.SourceReference)
 
+normAdm, admArg, admErr := normalizeOptionalDate(in.AdministeredDate)
+if admErr != nil {
+writeJSONError(w, http.StatusBadRequest, "invalid administered_date: "+admErr.Error())
+return
+}
+in.AdministeredDate = normAdm
+
+normDue, dueArg, dueErr := normalizeOptionalDate(in.NextDueDate)
+if dueErr != nil {
+writeJSONError(w, http.StatusBadRequest, "invalid next_due_date: "+dueErr.Error())
+return
+}
+in.NextDueDate = normDue
+
 now := time.Now().UTC()
 in.CreatedAt = now.Format(time.RFC3339)
 
@@ -216,8 +246,7 @@ cert_number, administered_date, next_due_date, notes,
 source_system, source_reference, imported_at
 ) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 in.ID, userID, in.DogID, in.RecordType, in.Title, strings.TrimSpace(in.ResultOrStatus),
-strings.TrimSpace(in.CertNumber), strings.TrimSpace(in.AdministeredDate),
-strings.TrimSpace(in.NextDueDate), strings.TrimSpace(in.Notes),
+strings.TrimSpace(in.CertNumber), admArg, dueArg, strings.TrimSpace(in.Notes),
 in.SourceSystem, in.SourceReference, importedAtArg,
 )
 if err != nil {
