@@ -77,14 +77,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
-  dynamic get _selectedDog {
-    if (widget.dogs.isEmpty) {
-      return null;
+    dynamic get _selectedDog {
+    if (widget.dogs.isEmpty) return null;
+    for (final d in widget.dogs) {
+      if (_dogIdOf(d) == _selectedDogId) return d;
     }
-    return widget.dogs.firstWhere(
-      (d) => _dogIdOf(d) == _selectedDogId,
-      orElse: () => widget.dogs.first,
-    );
+    return widget.dogs.first;
   }
 
   @override
