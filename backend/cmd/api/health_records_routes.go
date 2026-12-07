@@ -180,7 +180,35 @@ if scanErr := qRows.Scan(
 log.Printf("[health-records] row scan error: %v", scanErr)
 continue
 }
-out = append(out, rec)
+                dupIdx := -1
+                sig := strings.ToLower(strings.TrimSpace(rec.DogID + "|" + rec.RecordType + "|" + rec.Title + "|" + rec.CertNumber + "|" + rec.ResultOrStatus))
+                for idx, existing := range out {
+                    exSig := strings.ToLower(strings.TrimSpace(existing.DogID + "|" + existing.RecordType + "|" + existing.Title + "|" + existing.CertNumber + "|" + existing.ResultOrStatus))
+                    if exSig == sig {
+                        dupIdx = idx
+                        break
+                    }
+                }
+                if dupIdx >= 0 {
+                    if out[dupIdx].AdministeredDate == "" && rec.AdministeredDate != "" {
+                        out[dupIdx].AdministeredDate = rec.AdministeredDate
+                    }
+                    if out[dupIdx].NextDueDate == "" && rec.NextDueDate != "" {
+                        out[dupIdx].NextDueDate = rec.NextDueDate
+                    }
+                    if out[dupIdx].Notes == "" && rec.Notes != "" {
+                        out[dupIdx].Notes = rec.Notes
+                    }
+                    if out[dupIdx].SourceReference == "" && rec.SourceReference != "" {
+                        out[dupIdx].SourceReference = rec.SourceReference
+                        out[dupIdx].SourceSystem = rec.SourceSystem
+                    }
+                    if out[dupIdx].ImportedAt == "" && rec.ImportedAt != "" {
+                        out[dupIdx].ImportedAt = rec.ImportedAt
+                    }
+                    continue
+                }
+                out = append(out, rec)
 }
 if err := qRows.Err(); err != nil {
 writeJSONError(w, http.StatusInternalServerError, "failed reading health records")
@@ -283,9 +311,18 @@ importedAtArg = now
 in.ImportedAt = now.Format(time.RFC3339)
 }
 
-if repo != nil && repo.Pool() != nil {
-_, err := repo.Pool().Exec(r.Context(), `
-INSERT INTO dog_health_records (
+        if repo != nil && repo.Pool() != nil {
+            _, _ = repo.Pool().Exec(r.Context(), `
+                DELETE FROM dog_health_records
+                WHERE user_id::text = $1
+                  AND dog_id::text = $2
+                  AND LOWER(TRIM(record_type)) = LOWER(TRIM($3))
+                  AND LOWER(TRIM(title)) = LOWER(TRIM($4))
+                  AND LOWER(TRIM(COALESCE(cert_number, ''))) = LOWER(TRIM($5))`,
+                userID, in.DogID, in.RecordType, in.Title, strings.TrimSpace(in.CertNumber),
+            )
+            _, err := repo.Pool().Exec(r.Context(), `
+                INSERT INTO dog_health_records (
 id, user_id, dog_id, record_type, title, result_or_status,
 cert_number, administered_date, next_due_date, notes,
 source_system, source_reference, imported_at

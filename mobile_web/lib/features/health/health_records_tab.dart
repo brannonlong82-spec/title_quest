@@ -35,6 +35,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   final _titleCtrl = TextEditingController();
   final _resultCtrl = TextEditingController();
   final _certCtrl = TextEditingController();
+  final _adminDateCtrl = TextEditingController();
   final _dueDateCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
@@ -43,11 +44,18 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   bool _formExpanded = false;
   List<JsonObj> _records = [];
 
+  static const List<String> _categoryOrder = [
+    'ofa_clearance',
+    'dna_panel',
+    'vaccine',
+    'vet_exam',
+  ];
+
   static const Map<String, List<String>> _presetsByCategory = {
     'ofa_clearance': ['OFA Hips', 'OFA Elbows', 'CAER Eye Exam', 'OFA Cardiac', 'OFA Patellas', 'OFA Thyroid', 'CHIC Certification'],
     'vaccine': ['Rabies (3-Year)', 'DHPP / Distemper', 'Bordetella', 'Leptospirosis', 'Canine Influenza', 'Heartworm 4Dx Test'],
-    'dna_panel': ['Embark Breed + Health', 'Wisdom Panel', 'MDR1 Drug Sensitivity', 'PRA-PRCD', 'DM (Degenerative Myelopathy)', 'vWD Type 1'],
-    'vet_exam': ['Annual Wellness Exam', 'Pre-Breeding Brucellosis', 'Progesterone Baseline', 'OFA PennHIP Eval'],
+    'dna_panel': ['AKC DNA Profile', 'Embark Breed + Health', 'Wisdom Panel', 'MDR1', 'PRA-PRCD', 'DM', 'vWD Type 1'],
+    'vet_exam': ['Annual Wellness Exam', 'Pre-Breeding Brucellosis', 'Progesterone Baseline', 'PennHIP Eval', 'County Dog License'],
   };
 
   bool get _hasAccess {
@@ -55,31 +63,29 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     return t == 'beta' || t == 'silver' || t == 'gold';
   }
 
-  String _dogIdOf(dynamic d) {
+  String _dogField(dynamic d, String mapKey, String Function(dynamic) getter, [String fallback = '']) {
+    if (d == null) return fallback;
     if (d is Map) {
-      return (d['id'] ?? '').toString();
+      final v = (d[mapKey] ?? '').toString().trim();
+      return v.isNotEmpty ? v : fallback;
     }
     try {
-      return (d.id ?? '').toString();
-    } catch (e) {
-      debugPrint('[HealthRecordsTab] fetchHealthRecords error: $e');
-      return '';
+      final v = getter(d).trim();
+      return v.isNotEmpty ? v : fallback;
+    } catch (_) {
+      return fallback;
     }
   }
 
-  String _dogNameOf(dynamic d) {
-    if (d is Map) {
-      return (d['call_name'] ?? 'Dog').toString();
-    }
-    try {
-      return (d.callName ?? 'Dog').toString();
-    } catch (e) {
-      debugPrint('[HealthRecordsTab] fetchHealthRecords error: $e');
-      return 'Dog';
-    }
-  }
+  String _dogIdOf(dynamic d) => _dogField(d, 'id', (x) => (x.id ?? '').toString());
+  String _dogNameOf(dynamic d) => _dogField(d, 'call_name', (x) => (x.callName ?? '').toString(), 'Dog');
+  String _dogRegNameOf(dynamic d) => _dogField(d, 'registered_name', (x) => (x.registeredName ?? '').toString());
+  String _dogBreedOf(dynamic d) => _dogField(d, 'breed', (x) => (x.breed ?? '').toString());
+  String _dogAkcOf(dynamic d) => _dogField(d, 'akc_number', (x) => (x.akcNumber ?? '').toString());
+  String _dogChipOf(dynamic d) => _dogField(d, 'microchip_number', (x) => (x.microchipNumber ?? '').toString());
+  String _dogDobOf(dynamic d) => _dogField(d, 'date_of_birth', (x) => (x.dateOfBirth ?? '').toString());
 
-    dynamic get _selectedDog {
+  dynamic get _selectedDog {
     if (widget.dogs.isEmpty) return null;
     for (final d in widget.dogs) {
       if (_dogIdOf(d) == _selectedDogId) return d;
@@ -90,7 +96,9 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   @override
   void initState() {
     super.initState();
-    if (widget.dogs.isNotEmpty) {
+    if (widget.focusDogId != null && widget.focusDogId!.isNotEmpty) {
+      _selectedDogId = widget.focusDogId!;
+    } else if (widget.dogs.isNotEmpty) {
       _selectedDogId = _dogIdOf(widget.dogs.first);
     }
     _loadRecords();
@@ -128,9 +136,18 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     _titleCtrl.dispose();
     _resultCtrl.dispose();
     _certCtrl.dispose();
+    _adminDateCtrl.dispose();
     _dueDateCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  String _normalizeCategory(String raw) {
+    final t = raw.trim().toLowerCase();
+    if (t.contains('ofa') || t.contains('chic')) return 'ofa_clearance';
+    if (t.contains('dna') || t.contains('genetic')) return 'dna_panel';
+    if (t.contains('vac') || t.contains('titer') || t.contains('rabies')) return 'vaccine';
+    return 'vet_exam';
   }
 
   Future<void> _loadRecords() async {
@@ -141,10 +158,19 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     setState(() => _loading = true);
     try {
       final list = await widget.api.fetchHealthRecords(dogId: _selectedDogId);
+      final deduped = <JsonObj>[];
+      final seen = <String>{};
+      for (final item in list) {
+        final normType = _normalizeCategory((item['record_type'] ?? '').toString());
+        final key = '$normType|${(item['title'] ?? '').toString().trim().toLowerCase()}|${(item['cert_number'] ?? '').toString().trim().toLowerCase()}|${(item['result_or_status'] ?? '').toString().trim().toLowerCase()}';
+        if (seen.add(key)) {
+          deduped.add(JsonObj.from(item)..['record_type'] = normType);
+        }
+      }
       if (mounted) {
         setState(() {
-          _records = list;
-          if (list.isNotEmpty) _formExpanded = false;
+          _records = deduped;
+          if (deduped.isNotEmpty) _formExpanded = false;
         });
       }
     } catch (e) {
@@ -154,17 +180,18 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
-  Future<void> _pickDueDate() async {
+  Future<void> _pickDateInto(TextEditingController ctrl, {int defaultOffsetDays = 0}) async {
+    final now = DateTime.now();
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now().add(const Duration(days: 365)),
-      firstDate: DateTime(2015),
-      lastDate: DateTime.now().add(const Duration(days: 3650)),
+      initialDate: now.add(Duration(days: defaultOffsetDays)),
+      firstDate: DateTime(2005),
+      lastDate: now.add(const Duration(days: 3650)),
     );
     if (picked != null && mounted) {
       final m = picked.month.toString().padLeft(2, '0');
       final d = picked.day.toString().padLeft(2, '0');
-      setState(() => _dueDateCtrl.text = '${picked.year}-$m-$d');
+      setState(() => ctrl.text = '${picked.year}-$m-$d');
     }
   }
 
@@ -172,23 +199,22 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     if (_titleCtrl.text.trim().isEmpty || _selectedDogId.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final userNote = _notesCtrl.text.trim();
-      const provenanceNote = 'Entered manually';
-      final combinedNotes = userNote.isNotEmpty ? '$userNote\n$provenanceNote' : provenanceNote;
-
       await widget.api.createHealthRecord({
         'dog_id': _selectedDogId,
         'record_type': _recordType,
         'title': _titleCtrl.text.trim(),
         'result_or_status': _resultCtrl.text.trim(),
         'cert_number': _certCtrl.text.trim(),
+        'administered_date': _adminDateCtrl.text.trim(),
         'next_due_date': _dueDateCtrl.text.trim(),
-        'notes': combinedNotes,
+        'notes': _notesCtrl.text.trim(),
+        'source_system': 'manual',
       });
 
       _titleCtrl.clear();
       _resultCtrl.clear();
       _certCtrl.clear();
+      _adminDateCtrl.clear();
       _dueDateCtrl.clear();
       _notesCtrl.clear();
       await _loadRecords();
@@ -197,16 +223,29 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
-  String _typeLabel(String t) {
+  String _categoryCardTitle(String t) {
     switch (t) {
       case 'ofa_clearance':
-        return 'OFA Clearance';
-      case 'vaccine':
-        return 'Vaccine / Titer';
+        return 'OFA & CHIC Health Clearances';
       case 'dna_panel':
-        return 'DNA Panel';
+        return 'DNA & Genetic Test Panels';
+      case 'vaccine':
+        return 'Vaccines, Rabies & Titers';
       default:
-        return 'Vet / Exam';
+        return 'Veterinary Exams & Licenses';
+    }
+  }
+
+  IconData _categoryIcon(String t) {
+    switch (t) {
+      case 'ofa_clearance':
+        return Icons.verified_user;
+      case 'dna_panel':
+        return Icons.biotech;
+      case 'vaccine':
+        return Icons.vaccines;
+      default:
+        return Icons.medical_information_outlined;
     }
   }
 
@@ -221,6 +260,34 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
       default:
         return const Color(0xFFB45309);
     }
+  }
+
+  String _formatReadableDate(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    final dt = DateTime.tryParse(s.length >= 10 ? s.substring(0, 10) : s);
+    if (dt == null) return s;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
+  String _formatImportedStamp(String rawIso) {
+    final s = rawIso.trim();
+    if (s.isEmpty) return '';
+    final dt = DateTime.tryParse(s)?.toLocal();
+    if (dt == null) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
+  String _cleanNotesForDisplay(String rawNotes) {
+    if (rawNotes.trim().isEmpty) return '';
+    final lines = rawNotes
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty && !l.startsWith('Imported from ') && !l.startsWith('Imported via ') && l != 'Entered manually')
+        .toList();
+    return lines.join('  •  ');
   }
 
   @override
@@ -289,9 +356,9 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
-              _perkRow(Icons.verified_user, 'OFA & CHIC Clearances: Hips, Elbows, Eyes (CAER), Cardiac & Thyroid with certificate numbers.'),
-              _perkRow(Icons.biotech, 'DNA & Genetic Panels: Embark / Paw Print results (MDR1, PRA, DM, vWD) attached directly to each dog.'),
-              _perkRow(Icons.vaccines, 'Vaccine & Titer Reminders: Rabies, DHPP, Bordetella & 4Dx expiration dates for show entry verification.'),
+              _perkRow(Icons.verified_user, 'OFA & CHIC Clearances: Hips, Elbows, Eyes (CAER), Cardiac & Thyroid with certificate numbers and dates.'),
+              _perkRow(Icons.biotech, 'DNA & Genetic Panels: AKC DNA / Embark results attached directly to each dog.'),
+              _perkRow(Icons.vaccines, 'Vaccine & Titer Reminders: Rabies, DHPP, Bordetella & 4Dx exam and expiration dates.'),
               _perkRow(Icons.picture_as_pdf, '1-Tap Health Dossier PDF: Format, print, save, or share a complete OFA & vaccine packet.'),
               const SizedBox(height: 18),
               SizedBox(
@@ -313,12 +380,295 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     );
   }
 
+  Widget _buildGroupedCategoryCard(String categoryKey, List<JsonObj> items, dynamic dog) {
+    final accent = _typeBadgeColor(categoryKey);
+    final dogReg = _dogRegNameOf(dog);
+    final dogAkc = _dogAkcOf(dog);
+    final dogChip = _dogChipOf(dog);
+    final dogDob = _dogDobOf(dog);
+    final dogBreed = _dogBreedOf(dog);
+
+    final idChips = <String>[
+      if (dogBreed.isNotEmpty) dogBreed,
+      if (dogAkc.isNotEmpty) 'AKC #$dogAkc',
+      if (dogChip.isNotEmpty) 'Chip #$dogChip',
+      if (dogDob.isNotEmpty) 'DOB: ${_formatReadableDate(dogDob)}',
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.28), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.07),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              border: Border(bottom: BorderSide(color: accent.withValues(alpha: 0.16))),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: accent.withValues(alpha: 0.15),
+                      child: Icon(_categoryIcon(categoryKey), color: accent, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _categoryCardTitle(categoryKey),
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: accent),
+                          ),
+                          if (dogReg.isNotEmpty)
+                            Text(
+                              dogReg,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: accent.withValues(alpha: 0.25)),
+                      ),
+                      child: Text(
+                        '${items.length} ${items.length == 1 ? "Record" : "Records"}',
+                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: accent),
+                      ),
+                    ),
+                  ],
+                ),
+                if (idChips.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    idChips.join('  •  '),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ...List.generate(items.length, (idx) {
+            final rec = items[idx];
+            final title = (rec['title'] ?? 'Health Record').toString().trim();
+            final result = (rec['result_or_status'] ?? '').toString().trim();
+            final cert = (rec['cert_number'] ?? '').toString().trim();
+            final adminRaw = (rec['administered_date'] ?? '').toString().trim();
+            final dueRaw = (rec['next_due_date'] ?? '').toString().trim();
+            final cleanNotes = _cleanNotesForDisplay((rec['notes'] ?? '').toString());
+            final srcSys = (rec['source_system'] ?? '').toString().trim();
+            final srcRef = (rec['source_reference'] ?? '').toString().trim();
+            final impStamp = _formatImportedStamp((rec['imported_at'] ?? rec['created_at'] ?? '').toString());
+
+            final adminFmt = _formatReadableDate(adminRaw);
+            final dueFmt = _formatReadableDate(dueRaw);
+            final fallbackRecDate = adminFmt.isNotEmpty
+                ? adminFmt
+                : _formatImportedStamp((rec['created_at'] ?? '').toString());
+
+            final isImported = (srcSys.isNotEmpty && srcSys != 'manual') || srcRef.isNotEmpty;
+            final sourceText = isImported
+                ? 'Source: ${srcRef.isNotEmpty ? srcRef : srcSys}${impStamp.isNotEmpty ? " • Imported $impStamp" : ""}'
+                : (impStamp.isNotEmpty ? 'Logged manually • $impStamp' : '');
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (idx > 0)
+                  const Divider(height: 1, thickness: 1, color: Color(0xFFE2E8F0)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                                ),
+                                if (result.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFDCFCE7),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: const Color(0xFF86EFAC)),
+                                    ),
+                                    child: Text(
+                                      result.toUpperCase(),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF166534),
+                                      ),
+                                    ),
+                                  ),
+                                if (fallbackRecDate.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFFCBD5E1)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.calendar_today_outlined, size: 12, color: Color(0xFF334155)),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          adminFmt.isNotEmpty ? 'Date: $adminFmt' : 'Recorded: $fallbackRecDate',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF334155),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (dueFmt.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFFFDE68A)),
+                                    ),
+                                    child: Text(
+                                      'Expires / Due: $dueFmt',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (cert.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Row(
+                                children: [
+                                  const Icon(Icons.badge_outlined, size: 14, color: Color(0xFF1E3A8A)),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: SelectableText(
+                                      'Certificate / Registry #: $cert',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1E293B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (cleanNotes.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                cleanNotes,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ],
+                            if (sourceText.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Icon(
+                                    isImported ? Icons.verified_outlined : Icons.edit_note,
+                                    size: 13,
+                                    color: isImported ? const Color(0xFF059669) : const Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      sourceText,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isImported ? const Color(0xFF065F46) : const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Delete record',
+                        icon: const Icon(Icons.delete_outline, size: 19, color: Colors.redAccent),
+                        onPressed: () async {
+                          await widget.api.deleteHealthRecord((rec['id'] ?? '').toString());
+                          await _loadRecords();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget _buildVaultContent() {
     final dog = _selectedDog;
     final filteredRecords = _filterCategory == 'all'
         ? _records
-        : _records.where((r) => (r['record_type'] ?? '').toString() == _filterCategory).toList();
+        : _records.where((r) => _normalizeCategory((r['record_type'] ?? '').toString()) == _filterCategory).toList();
     final presets = _presetsByCategory[_recordType] ?? const <String>[];
+
+    final Map<String, List<JsonObj>> grouped = {};
+    for (final cat in _categoryOrder) {
+      final matching = filteredRecords
+          .where((r) => _normalizeCategory((r['record_type'] ?? '').toString()) == cat)
+          .toList();
+      if (matching.isNotEmpty) {
+        grouped[cat] = matching;
+      }
+    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -364,7 +714,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                             label: const Text('Heat', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                           ),
                           const SizedBox(width: 6),
-                        ],                        FilledButton.tonalIcon(
+                        ],
+                        FilledButton.tonalIcon(
                           style: FilledButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -402,34 +753,30 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                   ),
                   if (widget.dogs.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: widget.dogs.map((d) {
-                          final id = _dogIdOf(d);
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text(
-                                _dogNameOf(d),
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                              selected: id == _selectedDogId,
-                              onSelected: (_) {
-                                setState(() => _selectedDogId = id);
-                                _loadRecords();
-                              },
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: widget.dogs.map((d) {
+                        final id = _dogIdOf(d);
+                        return ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            _dogNameOf(d),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                          selected: id == _selectedDogId,
+                          onSelected: (_) {
+                            setState(() => _selectedDogId = id);
+                            _loadRecords();
+                          },
+                        );
+                      }).toList(),
                     ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             if (widget.dogs.isEmpty)
               const K9EmptyState(
@@ -438,49 +785,71 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
               )
             else ...[
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      InkWell(
-                        onTap: () => setState(() => _formExpanded = !_formExpanded),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.add_circle_outline, size: 19, color: Color(0xFF1E3A8A)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Add OFA Clearance, DNA Panel or Vaccine for ${_dogNameOf(dog)}',
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                            Icon(_formExpanded ? Icons.expand_less : Icons.expand_more, color: Colors.blueGrey),
-                          ],
+                      _filterChip('all', 'All (${_records.length})'),
+                      _filterChip('ofa_clearance', 'OFA / CHIC'),
+                      _filterChip('dna_panel', 'DNA Panels'),
+                      _filterChip('vaccine', 'Vaccines'),
+                      _filterChip('vet_exam', 'Vet Exams'),
+                    ],
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    ),
+                    onPressed: () => setState(() => _formExpanded = !_formExpanded),
+                    icon: Icon(_formExpanded ? Icons.expand_less : Icons.add, size: 16),
+                    label: Text(
+                      _formExpanded ? 'Hide Manual Entry' : 'Add Manual Record',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              if (_formExpanded)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Add Health Record for ${_dogNameOf(dog)}',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                         ),
-                      ),
-                      if (_formExpanded) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         DropdownButtonFormField<String>(
                           initialValue: _recordType,
+                          isExpanded: true,
                           decoration: const InputDecoration(
-                            labelText: 'Record Category',
+                            labelText: 'Information Type',
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
                           items: const [
-                            DropdownMenuItem(value: 'ofa_clearance', child: Text('OFA Health Clearance (Hips, Elbows, Heart, Eyes)')),
-                            DropdownMenuItem(value: 'vaccine', child: Text('Vaccine / Rabies / Bordetella')),
-                            DropdownMenuItem(value: 'dna_panel', child: Text('DNA / Genetic Panel')),
-                            DropdownMenuItem(value: 'vet_exam', child: Text('Annual Vet / Reproductive Exam')),
+                            DropdownMenuItem(value: 'ofa_clearance', child: Text('OFA & CHIC Health Clearance (Hips, Elbows, Heart, Eyes)')),
+                            DropdownMenuItem(value: 'dna_panel', child: Text('DNA & Genetic Test Panel')),
+                            DropdownMenuItem(value: 'vaccine', child: Text('Vaccine / Rabies / Titer')),
+                            DropdownMenuItem(value: 'vet_exam', child: Text('Veterinary Exam / County License')),
                           ],
                           onChanged: (v) {
                             if (v != null) setState(() => _recordType = v);
                           },
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -531,39 +900,20 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 2,
-                                child: TextField(
-                                  controller: _dueDateCtrl,
-                                  readOnly: true,
-                                  onTap: _pickDueDate,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Next Due',
-                                    hintText: 'YYYY-MM-DD',
-                                    suffixIcon: Icon(Icons.event, size: 17),
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
                             ],
                           )
                         else ...[
+                          TextField(
+                            controller: _titleCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Test / Vaccine Name *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Row(
                             children: [
-                              Expanded(
-                                flex: 2,
-                                child: TextField(
-                                  controller: _titleCtrl,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Test / Vaccine Name *',
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
                                   controller: _resultCtrl,
@@ -574,11 +924,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: TextField(
                                   controller: _certCtrl,
@@ -589,31 +935,51 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: TextField(
-                                  controller: _dueDateCtrl,
-                                  readOnly: true,
-                                  onTap: _pickDueDate,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Next Due',
-                                    suffixIcon: Icon(Icons.event, size: 17),
-                                    border: OutlineInputBorder(),
-                                    isDense: true,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ],
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _adminDateCtrl,
+                                readOnly: true,
+                                onTap: () => _pickDateInto(_adminDateCtrl),
+                                decoration: const InputDecoration(
+                                  labelText: 'Exam / Report Date',
+                                  hintText: 'YYYY-MM-DD',
+                                  suffixIcon: Icon(Icons.calendar_today, size: 16),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _dueDateCtrl,
+                                readOnly: true,
+                                onTap: () => _pickDateInto(_dueDateCtrl, defaultOffsetDays: 365),
+                                decoration: const InputDecoration(
+                                  labelText: 'Expires / Next Due (Optional)',
+                                  hintText: 'YYYY-MM-DD',
+                                  suffixIcon: Icon(Icons.event, size: 16),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: TextField(
                                 controller: _notesCtrl,
                                 decoration: const InputDecoration(
-                                  labelText: 'Clinic / Vet Notes (optional)',
+                                  labelText: 'Evaluator / Clinic / Notes (optional)',
                                   border: OutlineInputBorder(),
                                   isDense: true,
                                 ),
@@ -621,153 +987,34 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                             ),
                             const SizedBox(width: 10),
                             SizedBox(
-                              height: 42,
+                              height: 40,
                               child: FilledButton.icon(
                                 onPressed: _saving ? null : _addRecord,
-                                icon: const Icon(Icons.health_and_safety, size: 18),
-                                label: Text(_saving ? 'Saving...' : 'Save Record'),
+                                icon: const Icon(Icons.save_outlined, size: 18),
+                                label: Text(_saving ? 'Saving...' : 'Save'),
                               ),
                             ),
                           ],
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _filterChip('all', 'All (${_records.length})'),
-                    _filterChip('ofa_clearance', 'OFA / CHIC'),
-                    _filterChip('dna_panel', 'DNA Panels'),
-                    _filterChip('vaccine', 'Vaccines'),
-                    _filterChip('vet_exam', 'Vet Exams'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
 
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (filteredRecords.isEmpty)
+              else if (grouped.isEmpty)
                 const K9EmptyState(
                   compact: true,
                   type: K9EmptyIllustrationType.health,
                   title: 'No Health or OFA Records Yet',
-                  subtitle: 'Log OFA clearances, DNA panels, or vaccine due dates above to keep every dog show-ready.',
+                  subtitle: 'Tap + in the bottom-right corner to scan/upload a certificate or tap "Add Manual Record" above.',
                 )
               else
-                ...filteredRecords.map((rec) {
-                  final rType = (rec['record_type'] ?? '').toString();
-                  final badgeColor = _typeBadgeColor(rType);
-                  final notes = (rec['notes'] ?? '').toString();
-                  final isImported = notes.contains('Imported from ');
-
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CircleAvatar(
-                            radius: 18,
-                            backgroundColor: badgeColor.withValues(alpha: 0.12),
-                            child: Icon(Icons.verified_user, color: badgeColor, size: 18),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      (rec['title'] ?? '').toString(),
-                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                                    ),
-                                    if ((rec['result_or_status'] ?? '').toString().isNotEmpty)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFDCFCE7),
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                        child: Text(
-                                          rec['result_or_status'].toString(),
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF15803D),
-                                          ),
-                                        ),
-                                      ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: badgeColor.withValues(alpha: 0.10),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        _typeLabel(rType),
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: badgeColor),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  [
-                                    if ((rec['cert_number'] ?? '').toString().isNotEmpty) 'Cert #${rec['cert_number']}',
-                                    if ((rec['next_due_date'] ?? '').toString().isNotEmpty) 'Due: ${rec['next_due_date']}',
-                                  ].join('  •  '),
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
-                                ),
-                                if (notes.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isImported ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: isImported ? const Color(0xFFA7F3D0) : const Color(0xFFCBD5E1),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      notes,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: isImported ? const Color(0xFF065F46) : const Color(0xFF475569),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Delete record',
-                            icon: const Icon(Icons.delete_outline, size: 19, color: Colors.red),
-                            onPressed: () async {
-                              await widget.api.deleteHealthRecord((rec['id'] ?? '').toString());
-                              await _loadRecords();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
+                ...grouped.entries.map((entry) => _buildGroupedCategoryCard(entry.key, entry.value, dog)),
             ],
           ],
         );
@@ -776,14 +1023,11 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   }
 
   Widget _filterChip(String key, String label) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        visualDensity: VisualDensity.compact,
-        label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-        selected: _filterCategory == key,
-        onSelected: (_) => setState(() => _filterCategory = key),
-      ),
+    return ChoiceChip(
+      visualDensity: VisualDensity.compact,
+      label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      selected: _filterCategory == key,
+      onSelected: (_) => setState(() => _filterCategory = key),
     );
   }
 

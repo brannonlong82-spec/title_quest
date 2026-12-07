@@ -59,6 +59,9 @@ class _HealthEntryDraft {
   final TextEditingController resultCtrl;
   final TextEditingController regNumCtrl;
   final TextEditingController dateCtrl;
+  final TextEditingController expiresCtrl;
+  final TextEditingController providerCtrl;
+  final TextEditingController detailsCtrl;
 
   _HealthEntryDraft({
     required this.uid,
@@ -66,10 +69,16 @@ class _HealthEntryDraft {
     String result = '',
     String regNum = '',
     String date = '',
+    String expires = '',
+    String provider = '',
+    String details = '',
   })  : titleCtrl = TextEditingController(text: title),
         resultCtrl = TextEditingController(text: result),
         regNumCtrl = TextEditingController(text: regNum),
-        dateCtrl = TextEditingController(text: date);
+        dateCtrl = TextEditingController(text: date),
+        expiresCtrl = TextEditingController(text: expires),
+        providerCtrl = TextEditingController(text: provider),
+        detailsCtrl = TextEditingController(text: details);
 
   bool get hasContent =>
       titleCtrl.text.trim().isNotEmpty ||
@@ -82,6 +91,9 @@ class _HealthEntryDraft {
         'result_value': resultCtrl.text.trim(),
         'registry_number': regNumCtrl.text.trim(),
         'recorded_date': dateCtrl.text.trim(),
+        'expires_date': expiresCtrl.text.trim(),
+        'provider_name': providerCtrl.text.trim(),
+        'notes': detailsCtrl.text.trim(),
       };
 
   void dispose() {
@@ -89,6 +101,9 @@ class _HealthEntryDraft {
     resultCtrl.dispose();
     regNumCtrl.dispose();
     dateCtrl.dispose();
+    expiresCtrl.dispose();
+    providerCtrl.dispose();
+    detailsCtrl.dispose();
   }
 }
 
@@ -409,8 +424,11 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               targetH.category = validCat;
               _fillIfNotEmpty(targetH.titleCtrl, hTitle);
               _fillIfNotEmpty(targetH.resultCtrl, hRes);
-              _fillIfNotEmpty(targetH.regNumCtrl, hReg);
-              _fillIfNotEmpty(targetH.dateCtrl, rawH['recorded_date']);
+              _fillIfNotEmpty(targetH.regNumCtrl, hReg.isNotEmpty ? hReg : (parsed['chic_number'] ?? parsed['dna_profile_number'] ?? ''));
+              _fillIfNotEmpty(targetH.dateCtrl, rawH['recorded_date'] ?? rawH['administered_date']);
+              _fillIfNotEmpty(targetH.expiresCtrl, rawH['expires_date'] ?? rawH['next_due_date']);
+              _fillIfNotEmpty(targetH.providerCtrl, rawH['provider_name'] ?? parsed['vendor_or_clinic']);
+              _fillIfNotEmpty(targetH.detailsCtrl, rawH['notes']);
             }
           }
         }
@@ -943,6 +961,44 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: item.providerCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Evaluator / Vet / Lab (e.g. OFA, Dr. Keller, Embark)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: item.expiresCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Expires / Due (Optional)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: item.detailsCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Extracted Details / Age at Eval / Findings',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
           ),
         ],
       ),

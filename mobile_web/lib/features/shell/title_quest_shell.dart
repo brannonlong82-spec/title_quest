@@ -450,10 +450,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                 final srcRef = (payload['source_reference'] ?? '').toString().trim();
                 final impAt = (payload['imported_at'] ?? DateTime.now().toUtc().toIso8601String()).toString().trim();
                 final noteParts = <String>[
+                  if (hProv.isNotEmpty) 'Evaluator / Clinic: $hProv',
                   if (hItemNote.isNotEmpty) hItemNote,
-                  if (hProv.isNotEmpty) 'Provider: $hProv',
                   if (docNote.isNotEmpty && docNote != hItemNote) docNote,
-                  if (srcRef.isNotEmpty) 'Imported from $srcRef ($srcSys)' else 'Imported via $srcSys',
                 ];
 
                 await _api.createHealthRecord(<String, dynamic>{
@@ -462,9 +461,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                   'title': hTitle.isNotEmpty ? hTitle : 'Health / Clearance Exam',
                   'result_or_status': hResult,
                   'cert_number': hReg,
-                  'administered_date': hDate.isNotEmpty
-                      ? hDate
-                      : DateTime.now().toIso8601String().substring(0, 10),
+                  'administered_date': hDate,
                   'next_due_date': hDue,
                   'notes': noteParts.join('\n'),
                   'source_system': srcSys,
