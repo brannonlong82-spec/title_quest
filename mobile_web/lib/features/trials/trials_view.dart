@@ -36,7 +36,7 @@ class TrialsView extends StatefulWidget {
 }
 
 class _TrialsViewState extends State<TrialsView> {
-  int _mode = 0; // 0 = Event Finder, 1 = Show Day Live
+  int _mode = 0; // 0 = Event Finder, 1 = Show Day Live, 2 = Calendar
   String _eventScope = 'needed'; // 'needed' or 'all'
   int _selectedFilterDogIdx = -1; // -1 = entire team, >= 0 = single dog
   String _selectedState = 'ALL';
@@ -49,15 +49,233 @@ class _TrialsViewState extends State<TrialsView> {
 
   bool _loading = true;
   bool _onlyWatched = false;
-  String _statusMessage = 'Checking verified schedules & live portals...';
+  String _statusMessage = 'Checking learned event sites & verifying live links...';
 
   List<JsonObj> _events = [];
   List<JsonObj> _groundingSources = [];
   List<JsonObj> _runs = [];
   List<String> _conflicts = [];
+  final List<JsonObj> _proactiveAlerts = [];
+  List<String> _lastSearchedSites = [];
 
   String _rosterSignature(List<dynamic> list) =>
       list.map((d) => '${d.id}:${d.callName}:${d.activeSport}:${d.targetCode}').join('|');
+
+  Future<void> _recordPickedSites(JsonObj ev) async {
+    final rawSites = ev['matched_by_sites'];
+    if (rawSites is! List) return;
+    for (final item in rawSites) {
+      final dom = item.toString().trim();
+      if (dom.isEmpty) continue;
+      try {
+        await widget.api.postJson('/trials/agent/feedback', {
+          'domain': dom,
+          'picked_event': true,
+        });
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _showLearnedSitesDialog() async {
+    final urlCtrl = TextEditingController();
+    final labelCtrl = TextEditingController();
+    bool saving = false;
+    String? errMsg;
+    List<dynamic> sources = const [];
+
+    try {
+      final res = await widget.api.getJson('/trials/agent/sources');
+      final list = res['sources'];
+      if (list is List) sources = list;
+    } catch (e) {
+      errMsg = 'Could not load learned sites: $e';
+    }
+
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Learned Event Sites'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Add trial, club, or superintendent websites. The agent searches each site individually, ranks top & regional sites higher, verifies live links, and merges duplicates.',
+                    style: TextStyle(fontSize: 12.5, color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: urlCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: const InputDecoration(
+                      labelText: 'Website URL or Domain (https://...)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: labelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Friendly Site Name (optional)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  if (errMsg != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errMsg!,
+                      style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              if (urlCtrl.text.trim().isEmpty) {
+                                setDlg(() => errMsg = 'Please enter a URL or domain.');
+                                return;
+                              }
+                              setDlg(() {
+                                saving = true;
+                                errMsg = null;
+                              });
+                              try {
+                                await widget.api.postJson('/trials/agent/sources', {
+                                  'url': urlCtrl.text.trim(),
+                                  'label': labelCtrl.text.trim(),
+                                  'state_hint': _selectedState == 'ALL' ? '' : _selectedState,
+                                });
+                                final refreshed = await widget.api.getJson('/trials/agent/sources');
+                                final list = refreshed['sources'];
+                                setDlg(() {
+                                  saving = false;
+                                  if (list is List) sources = list;
+                                  urlCtrl.clear();
+                                  labelCtrl.clear();
+                                });
+                              } catch (e) {
+                                setDlg(() {
+                                  saving = false;
+                                  errMsg = 'Failed to save site: $e';
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.add_circle_outline, size: 16),
+                      label: Text(saving ? 'Saving...' : 'Save & Prioritize Site'),
+                    ),
+                  ),
+                  if (sources.isNotEmpty) ...[
+                    const Divider(height: 20),
+                    const Text(
+                      'Ranked Sites (Highest Trust First)',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    ...sources.map((s) {
+                      final m = s is Map ? s : const {};
+                      final dom = (m['domain'] ?? '').toString();
+                      final lbl = (m['label'] ?? dom).toString();
+                      final st = (m['state_hint'] ?? '').toString();
+                      final score = ((m['trust_score'] as num?)?.toDouble() ?? 1.0).toStringAsFixed(2);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                st.isNotEmpty ? '$lbl ($dom • $st)' : '$lbl ($dom)',
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Trust $score',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFastFillAlertsBanner() {
+    if (_proactiveAlerts.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF59E0B)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bolt, size: 18, color: Color(0xFFD97706)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Fast-Fill & Goal Alerts (${_proactiveAlerts.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => EventReminderStore.instance.notifyAgentAlerts(_proactiveAlerts),
+                child: const Text('Send Alert', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          ..._proactiveAlerts.take(3).map((al) {
+            final title = (al['title'] ?? 'Event').toString();
+            final reason = (al['reason'] ?? '').toString();
+            final fastFill = al['is_fast_fill'] == true;
+            final prefix = fastFill ? '[FAST-FILL] ' : '• ';
+            final suffix = reason.isNotEmpty ? ' — $reason' : '';
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '$prefix$title$suffix',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF78350F)),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -160,7 +378,7 @@ class _TrialsViewState extends State<TrialsView> {
 
   String _inferNeededSport(dynamic dog) {
     final rawSport = _normalizeSportKey((dog.activeSport ?? '').toString());
-    if (rawSport.toString().isNotEmpty) return rawSport;
+    if (rawSport.isNotEmpty) return rawSport;
     final code = (dog.targetCode ?? '').toString().toUpperCase().trim();
     if (code.startsWith('SW') || code.startsWith('SC') || code.startsWith('SI') || code.startsWith('SE') || code.startsWith('SB')) {
       return 'scent_work';
@@ -179,6 +397,19 @@ class _TrialsViewState extends State<TrialsView> {
     return 'conformation';
   }
 
+  List<String> _collectNeededSportsForQuery() {
+    if (_eventScope != 'needed') return const [];
+    final targetDogs = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
+        ? [widget.dogs[_selectedFilterDogIdx]]
+        : widget.dogs;
+    final sports = <String>{};
+    for (final d in targetDogs) {
+      final sp = _inferNeededSport(d);
+      if (sp.isNotEmpty) sports.add(sp);
+    }
+    return sports.toList();
+  }
+
   List<String> _computeRealNeededDogs(JsonObj ev) {
     final targetDogs = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
         ? [widget.dogs[_selectedFilterDogIdx]]
@@ -187,7 +418,7 @@ class _TrialsViewState extends State<TrialsView> {
 
     final sports = ((ev['sports_offered'] as List<dynamic>?) ?? [])
         .map((s) => _normalizeSportKey(s.toString()))
-        .where((s) => s.toString().isNotEmpty)
+        .where((s) => s.isNotEmpty)
         .toSet();
 
     final matched = <String>[];
@@ -220,7 +451,7 @@ class _TrialsViewState extends State<TrialsView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Paste a trial, premium, or club page URL and AI will create an event card for you.',
+                'Paste a trial, premium, or club page URL and AI will create an event card and teach the agent this domain.',
                 style: TextStyle(fontSize: 12.5, color: Colors.blueGrey),
               ),
               const SizedBox(height: 10),
@@ -259,6 +490,14 @@ class _TrialsViewState extends State<TrialsView> {
                         errMsg = null;
                       });
                       try {
+                        // Also teach the Smart Event Agent about this domain
+                        try {
+                          await widget.api.postJson('/trials/agent/sources', {
+                            'url': raw,
+                            'state_hint': _selectedState == 'ALL' ? '' : _selectedState,
+                          });
+                        } catch (_) {}
+
                         final res = await widget.api.postJson('/trials/from-url', {
                           'url': raw,
                           'origin_location': _originCtrl.text.trim(),
@@ -272,8 +511,9 @@ class _TrialsViewState extends State<TrialsView> {
                         }
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
+                          final addedTitle = (ev?['title'] ?? 'Event').toString();
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Added "${ev?['title'] ?? 'Event'}" from URL')),
+                            SnackBar(content: Text('Added "$addedTitle" & learned website')),
                           );
                         }
                       } catch (e) {
@@ -301,10 +541,10 @@ class _TrialsViewState extends State<TrialsView> {
 
     return targetDogs.map<JsonObj>((d) {
       return {
-        'call_name': d.callName.toString(),
-        'breed': d.breed.toString(),
-        'active_sport': d.activeSport.toString(),
-        'target_code': d.targetCode.toString(),
+        'call_name': (d.callName ?? '').toString(),
+        'breed': (d.breed ?? '').toString(),
+        'active_sport': (d.activeSport ?? '').toString(),
+        'target_code': (d.targetCode ?? '').toString(),
         'earned': d.earned as int,
         'required': d.requiredCount as int,
         'majors_earned': d.majorsEarned as int,
@@ -316,35 +556,119 @@ class _TrialsViewState extends State<TrialsView> {
   Future<void> _loadTrialsData() async {
     setState(() => _loading = true);
     try {
-      final sportFilter = (_eventScope == 'needed' &&
-              _selectedFilterDogIdx >= 0 &&
-              _selectedFilterDogIdx < widget.dogs.length)
-          ? widget.dogs[_selectedFilterDogIdx].activeSport.toString()
-          : null;
+      final serializedDogs = _serializeDogsForAI();
+      final neededSports = _collectNeededSportsForQuery();
+      JsonObj? agentRes;
 
-      final aiRes = await widget.api.aiDiscoverTrials(
-        originLocation: _originCtrl.text.trim(),
-        userLat: _gpsLat,
-        userLng: _gpsLng,
-        state: _selectedState == 'ALL' ? '' : _selectedState,
-        maxMiles: _maxMiles,
-        scope: _eventScope,
-        sport: sportFilter,
-        dogs: _serializeDogsForAI(),
-      );
+      try {
+        agentRes = await widget.api.postJson('/trials/agent/search', {
+          'origin_location': _originCtrl.text.trim(),
+          'state': _selectedState == 'ALL' ? '' : _selectedState,
+          'max_miles': _maxMiles,
+          'scope': _eventScope,
+          'sports_needed': neededSports,
+          'dogs': serializedDogs,
+          'max_sites': 6,
+          'auto_sync_calendar': true,
+        });
+      } catch (_) {}
+
       final sched = await widget.api.fetchShowSchedule();
+      List<JsonObj> loadedEvents = [];
+      List<JsonObj> loadedSources = [];
+      String nextStatus = '';
+
+      if (agentRes != null && (agentRes['events'] is List) && (agentRes['events'] as List).isNotEmpty) {
+        loadedEvents = (agentRes['events'] as List)
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList();
+
+        final alertsRaw = agentRes['proactive_alerts'];
+        final parsedAlerts = alertsRaw is List
+            ? alertsRaw.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
+            : const <Map<String, dynamic>>[];
+        _proactiveAlerts
+          ..clear()
+          ..addAll(parsedAlerts);
+
+        final fastFillAlerts = parsedAlerts.where((a) => a['is_fast_fill'] == true).toList();
+        if (fastFillAlerts.isNotEmpty) {
+          EventReminderStore.instance.notifyAgentAlerts(fastFillAlerts);
+        }
+
+        final reportsRaw = agentRes['site_reports'];
+        if (reportsRaw is List) {
+          _lastSearchedSites = reportsRaw
+              .whereType<Map>()
+              .map((m) => (m['domain'] ?? '').toString().trim())
+              .where((dom) => dom.isNotEmpty)
+              .toList();
+          loadedSources = reportsRaw
+              .whereType<Map>()
+              .map((m) {
+                final dom = (m['domain'] ?? '').toString().trim();
+                final lbl = (m['label'] ?? dom).toString();
+                return <String, dynamic>{
+                  'title': lbl,
+                  'url': dom.startsWith('http') ? dom : 'https://$dom',
+                };
+              })
+              .toList();
+        }
+
+        final sitesCount = (agentRes['sites_searched'] as num?)?.toInt() ?? _lastSearchedSites.length;
+        final dupsMerged = (agentRes['duplicates_merged'] as num?)?.toInt() ?? 0;
+        final deadFiltered = (agentRes['dead_links_filtered'] as num?)?.toInt() ?? 0;
+        nextStatus =
+            'Searched $sitesCount learned sites • ${loadedEvents.length} verified events ($dupsMerged dups merged, $deadFiltered dead filtered)';
+      } else {
+        final sportFilter = (_eventScope == 'needed' &&
+                _selectedFilterDogIdx >= 0 &&
+                _selectedFilterDogIdx < widget.dogs.length)
+            ? (widget.dogs[_selectedFilterDogIdx].activeSport ?? '').toString()
+            : null;
+
+        final aiRes = await widget.api.aiDiscoverTrials(
+          originLocation: _originCtrl.text.trim(),
+          userLat: _gpsLat,
+          userLng: _gpsLng,
+          state: _selectedState == 'ALL' ? '' : _selectedState,
+          maxMiles: _maxMiles,
+          scope: _eventScope,
+          sport: sportFilter,
+          dogs: serializedDogs,
+        );
+        _proactiveAlerts.clear();
+        nextStatus = (aiRes['status_message'] ?? '').toString();
+        loadedEvents = (aiRes['events'] as List<dynamic>? ?? []).cast<JsonObj>();
+        loadedSources = (aiRes['grounding_sources'] as List<dynamic>? ?? []).cast<JsonObj>();
+      }
+
+      var mergedRuns = (sched['runs'] as List<dynamic>? ?? []).cast<JsonObj>();
+      final calAdditionsRaw = agentRes?['calendar_additions'];
+      if (calAdditionsRaw is List && calAdditionsRaw.isNotEmpty) {
+        final existingNames = mergedRuns.map((r) => (r['event_name'] ?? '').toString().toLowerCase()).toSet();
+        final newCalItems = calAdditionsRaw
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .where((m) => !existingNames.contains((m['event_name'] ?? '').toString().toLowerCase()))
+            .toList();
+        mergedRuns = [...mergedRuns, ...newCalItems];
+      }
 
       if (mounted) {
         setState(() {
-          _statusMessage = (aiRes['status_message'] ?? '').toString();
-          _events = (aiRes['events'] as List<dynamic>? ?? []).cast<JsonObj>();
-          _groundingSources = (aiRes['grounding_sources'] as List<dynamic>? ?? []).cast<JsonObj>();
-          _runs = (sched['runs'] as List<dynamic>? ?? []).cast<JsonObj>();
+          _statusMessage = nextStatus;
+          _events = loadedEvents;
+          _groundingSources = loadedSources;
+          _runs = mergedRuns;
           _conflicts = (sched['conflicts'] as List<dynamic>? ?? []).cast<String>();
         });
       }
     } catch (_) {
       if (mounted) {
+        _proactiveAlerts.clear();
         setState(() {
           _statusMessage = 'Offline mode • Showing direct official event portals';
           _events = buildOfflinePortalEvents(_originCtrl.text, _selectedState);
@@ -376,7 +700,7 @@ class _TrialsViewState extends State<TrialsView> {
       if (!sports.contains((dog.activeSport ?? '').toString().toLowerCase())) continue;
       final seen = (dog.judges as List<dynamic>).map((j) => j.toString().toLowerCase()).toSet();
       for (final j in judges) {
-        if (j.toString().isNotEmpty && !seen.contains(j.toLowerCase())) {
+        if (j.isNotEmpty && !seen.contains(j.toLowerCase())) {
           alerts.add('Unseen Judge $j • ${dog.callName}');
           break;
         }
@@ -385,8 +709,8 @@ class _TrialsViewState extends State<TrialsView> {
     return alerts;
   }
 
-
   Future<void> _openRegistrationLink(JsonObj ev) async {
+    await _recordPickedSites(ev);
     final rawUrl = (ev['registration_url'] ?? 'https://webapps.akc.org/event-search/').toString().trim();
     final uri = Uri.tryParse(rawUrl.startsWith('http') ? rawUrl : 'https://$rawUrl');
     if (uri == null) return;
@@ -400,6 +724,7 @@ class _TrialsViewState extends State<TrialsView> {
   }
 
   Future<void> _addEventToSchedule(JsonObj ev) async {
+    await _recordPickedSites(ev);
     final targetDog = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
         ? widget.dogs[_selectedFilterDogIdx]
         : (widget.dogs.isNotEmpty ? widget.dogs.first : null);
@@ -427,9 +752,10 @@ class _TrialsViewState extends State<TrialsView> {
     }
 
     if (mounted) {
+      final addedTitle = (ev['title'] ?? 'Event').toString();
       setState(() => _mode = 1);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Added "${ev['title']}" to Show Day Live!')),
+        SnackBar(content: Text('Added "$addedTitle" to Show Day Live!')),
       );
     }
   }
@@ -445,8 +771,10 @@ class _TrialsViewState extends State<TrialsView> {
     await _loadTrialsData();
 
     if (mounted) {
+      final dogName = (run['dog_name'] ?? 'Dog').toString();
+      final ringNum = (run['ring_number'] ?? 'Ring').toString();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Assigned ${run['dog_name']} (${run['ring_number']}) to: $next')),
+        SnackBar(content: Text('Assigned $dogName ($ringNum) to: $next')),
       );
     }
   }
@@ -469,6 +797,10 @@ class _TrialsViewState extends State<TrialsView> {
 
   @override
   Widget build(BuildContext context) {
+    final learnedLabel = _lastSearchedSites.isNotEmpty
+        ? 'Learned Sites (${_lastSearchedSites.length})'
+        : 'Learned Sites';
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -503,9 +835,20 @@ class _TrialsViewState extends State<TrialsView> {
                       ),
                     ],
                     selected: {_mode},
-                    onSelectionChanged: (s) { K9Haptics.tap(); setState(() => _mode = s.first); },
+                    onSelectionChanged: (s) {
+                      K9Haptics.tap();
+                      setState(() => _mode = s.first);
+                    },
                   ),
                   const Spacer(),
+                  TextButton.icon(
+                    onPressed: _showLearnedSitesDialog,
+                    icon: const Icon(Icons.travel_explore, size: 16),
+                    label: Text(
+                      learnedLabel,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
                   if (_mode == 0)
                     Flexible(
                       child: Container(
@@ -524,7 +867,11 @@ class _TrialsViewState extends State<TrialsView> {
                               child: Text(
                                 _statusMessage,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A)),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1E3A8A),
+                                ),
                               ),
                             ),
                           ],
@@ -535,13 +882,17 @@ class _TrialsViewState extends State<TrialsView> {
               ),
             ),
             Expanded(
-              child: _mode == 0 ? _buildDiscoverFeed() : (_mode == 1 ? ShowDayLiveTab(
-                      runs: _runs,
-                      conflicts: _conflicts,
-                      dogs: widget.dogs,
-                      onCycleHandler: _cycleHandler,
-                      onQuickLogFromSchedule: widget.onQuickLogFromSchedule,
-                    ) : _buildCalendarTab()),
+              child: _mode == 0
+                  ? _buildDiscoverFeed()
+                  : (_mode == 1
+                      ? ShowDayLiveTab(
+                          runs: _runs,
+                          conflicts: _conflicts,
+                          dogs: widget.dogs,
+                          onCycleHandler: _cycleHandler,
+                          onQuickLogFromSchedule: widget.onQuickLogFromSchedule,
+                        )
+                      : _buildCalendarTab()),
             ),
           ],
         ),
@@ -556,34 +907,35 @@ class _TrialsViewState extends State<TrialsView> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ValueListenableBuilder<int>(
-                valueListenable: EventReminderStore.instance.revision,
-                builder: (_, _, _) => FilterChip(
-                  avatar: Icon(
-                    _onlyWatched ? Icons.notifications_active : Icons.notifications_none,
-                    size: 16,
+            _buildFastFillAlertsBanner(),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ValueListenableBuilder<int>(
+                    valueListenable: EventReminderStore.instance.revision,
+                    builder: (_, _, _) => FilterChip(
+                      avatar: Icon(
+                        _onlyWatched ? Icons.notifications_active : Icons.notifications_none,
+                        size: 16,
+                      ),
+                      label: Text('Watched (${EventReminderStore.instance.watchedCount})'),
+                      selected: _onlyWatched,
+                      onSelected: (bool v) => setState(() => _onlyWatched = v),
+                    ),
                   ),
-                  label: Text('Watched (${EventReminderStore.instance.watchedCount})'),
-                  selected: _onlyWatched,
-                  onSelected: (bool v) => setState(() => _onlyWatched = v),
-                ),
+                  OutlinedButton.icon(
+                    onPressed: _showAddEventFromUrlDialog,
+                    icon: const Icon(Icons.add_link, size: 16),
+                    label: const Text('Add Event From URL', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: _showAddEventFromUrlDialog,
-                icon: const Icon(Icons.add_link, size: 16),
-                label: const Text('Add Event From URL', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-        ),
+            ),
             TrialsSearchToolbar(
               isWide: isWide,
               eventScope: _eventScope,
@@ -644,7 +996,7 @@ class _TrialsViewState extends State<TrialsView> {
                       CircularProgressIndicator(),
                       SizedBox(height: 12),
                       Text(
-                        'Checking verified schedules & live portals...',
+                        'Searching learned event sites individually & verifying links...',
                         style: TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -655,7 +1007,7 @@ class _TrialsViewState extends State<TrialsView> {
               K9EmptyState(
                 type: K9EmptyIllustrationType.trials,
                 title: 'No Matching Trials in This Radius',
-                subtitle: 'Expand Radius to "Any Distance", switch State to "All States", or view all upcoming AKC events.',
+                subtitle: 'Expand Radius to "Any Distance", switch State to "All States", or add a regional website under Learned Sites.',
                 primaryLabel: 'Reset Search Filters',
                 onPrimaryPressed: () {
                   setState(() {
@@ -685,7 +1037,7 @@ class _TrialsViewState extends State<TrialsView> {
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: _groundingSources.take(5).map((src) {
+                children: _groundingSources.take(6).map((src) {
                   final title = (src['title'] ?? 'Event Source').toString();
                   final url = (src['url'] ?? '').toString();
                   return ActionChip(

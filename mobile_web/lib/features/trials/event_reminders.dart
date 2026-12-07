@@ -189,4 +189,25 @@ class EventReminderStore {
 
     return granted;
   }
+
+  Future<void> notifyAgentAlerts(List<dynamic> alerts) async {
+    if (alerts.isEmpty) return;
+    int shown = 0;
+    for (final raw in alerts) {
+      if (shown >= 3) break;
+      if (raw is! Map) continue;
+      final title = (raw['title'] ?? 'Fast-Fill Trial Match').toString();
+      final reason = (raw['reason'] ?? 'Matches your dogs and fills quickly').toString();
+      final closes = (raw['closes_in'] ?? '').toString();
+      final msg = closes.isNotEmpty ? '$title: $reason ($closes)' : '$title: $reason';
+      try {
+        await notifier.showPlatformInstantNotification(
+          id: 900000 + shown,
+          title: 'Fast-Fill Event Alert',
+          body: msg,
+        );
+      } catch (_) {}
+      shown++;
+    }
+  }
 }

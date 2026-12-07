@@ -94,6 +94,7 @@ class TrialEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMajor = event['is_major_cluster'] == true;
+    final isFastFill = event['is_fast_fill'] == true;
     final isFeatured = event['is_featured_sponsor'] == true;
     final isPortal = event['data_source'] == 'live_portal_link';
     final isVerifiedDb = event['data_source'] == 'verified_db';
@@ -133,7 +134,21 @@ class TrialEventCard extends StatelessWidget {
                       ),
                     if (isFeatured)
                       _badge('FEATURED CLUB', Colors.amber.shade200, const Color(0xFF78350F)),
-                    if (isMajor && !isPortal)
+                    if (isFastFill)
+                  Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
+                    ),
+                    child: const Text(
+                      'FAST-FILL ALERT',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF92400E)),
+                    ),
+                  ),
+                if (isMajor && !isPortal)
                       _badge('3–5 PT MAJOR CLUSTER', Colors.blue.shade100, const Color(0xFF1E3A8A)),
                   ],
                 ),
