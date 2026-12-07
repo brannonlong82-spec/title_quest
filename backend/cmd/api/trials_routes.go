@@ -599,6 +599,8 @@ trialsMu.Unlock()
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(item)
 })
+
+registerTrialFromURLRoute(mux)
 }
 type trialFromURLRequest struct {
 URL            string `json:"url"`
