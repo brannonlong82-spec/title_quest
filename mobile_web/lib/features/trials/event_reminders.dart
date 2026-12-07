@@ -133,18 +133,19 @@ class EventReminderStore {
     ];
     return '${m[(d.month - 1).clamp(0, 11)]} ${d.day}';
   }
+
   int _stableId(String key, String suffix) {
-    final hash = '|'.codeUnits.fold<int>(7, (acc, c) => (acc * 31 + c) & 0x7fffffff);
+    final int hash = '$key|$suffix'.codeUnits.fold<int>(7, (int acc, int c) => (acc * 31 + c) & 0x7fffffff);
     return 100000 + (hash % 800000000);
   }
 
   Future<bool> toggleWatchWithNotification(JsonObj ev) async {
-    final key = eventKey(ev);
-    final willWatch = !_watchedIds.contains(key);
+    final String key = eventKey(ev);
+    final bool willWatch = !_watchedIds.contains(key);
     toggleWatch(ev);
 
-    final openId = _stableId(key, 'open');
-    final closeId = _stableId(key, 'close');
+    final int openId = _stableId(key, 'open');
+    final int closeId = _stableId(key, 'close');
 
     if (!willWatch) {
       await notifier.cancelPlatformReminder(openId);
@@ -152,35 +153,37 @@ class EventReminderStore {
       return false;
     }
 
-    final granted = await notifier.requestPlatformNotificationPermission();
-    final openDate = _parseDate(ev['entries_open_at'] ?? ev['opens_in']);
-    final closeDate = _parseDate(ev['entries_close_at'] ?? ev['closes_in']);
+    final bool granted = await notifier.requestPlatformNotificationPermission();
+    final String evTitle = (ev['title'] ?? 'Upcoming Trial').toString();
+    final DateTime? openDate = _parseDate(ev['entries_open_at'] ?? ev['opens_in']);
+    final DateTime? closeDate = _parseDate(ev['entries_close_at'] ?? ev['closes_in']);
 
     if (openDate != null) {
-      final alertAt = DateTime(openDate.year, openDate.month, openDate.day, 9, 0).subtract(const Duration(days: 3));
+      final DateTime alertAt = DateTime(openDate.year, openDate.month, openDate.day, 9, 0).subtract(const Duration(days: 3));
       await notifier.schedulePlatformReminder(
         id: openId,
-        title: 'Entries Opening Soon: ',
-        body: 'Entries open . Watch your entry window.',
+        title: 'Entries Opening Soon: $evTitle',
+        body: 'Entries open ${_fmtShort(openDate)}. Watch your entry window.',
         scheduledFor: alertAt,
       );
     }
 
     if (closeDate != null) {
-      final alertAt = DateTime(closeDate.year, closeDate.month, closeDate.day, 9, 0).subtract(const Duration(days: 2));
+      final DateTime alertAt = DateTime(closeDate.year, closeDate.month, closeDate.day, 9, 0).subtract(const Duration(days: 2));
       await notifier.schedulePlatformReminder(
         id: closeId,
-        title: 'Entries Closing Soon: ',
-        body: 'Entries close . Submit entries before closing.',
+        title: 'Entries Closing Soon: $evTitle',
+        body: 'Entries close ${_fmtShort(closeDate)}. Submit entries before closing.',
         scheduledFor: alertAt,
       );
     }
 
     if (granted && openDate == null && closeDate == null && !kIsWeb) {
+      final String sum = reminderSummary(ev);
       await notifier.showPlatformInstantNotification(
         id: openId,
-        title: 'Watching Trial: ',
-        body: ' — ' + reminderSummary(ev),
+        title: 'Watching Trial: $evTitle',
+        body: '$evTitle — $sum',
       );
     }
 

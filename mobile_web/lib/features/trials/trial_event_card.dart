@@ -175,7 +175,7 @@ class TrialEventCard extends StatelessWidget {
             const SizedBox(height: 7),
             ValueListenableBuilder<int>(
               valueListenable: EventReminderStore.instance.revision,
-              builder: (_, __, _) {
+              builder: (_, _, _) {
                 final bool watched = EventReminderStore.instance.isWatched(event);
                 final String summary = EventReminderStore.instance.reminderSummary(event);
                 return Container(

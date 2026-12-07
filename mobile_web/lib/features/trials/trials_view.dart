@@ -5,7 +5,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import 'event_reminders.dart';
-import 'events_calendar_view.dart';
 import 'show_day_live_tab.dart';
 import 'trial_event_card.dart';
 import 'trials_search_toolbar.dart';
@@ -537,6 +536,34 @@ class _TrialsViewState extends State<TrialsView> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ValueListenableBuilder<int>(
+                valueListenable: EventReminderStore.instance.revision,
+                builder: (_, _, _) => FilterChip(
+                  avatar: Icon(
+                    _onlyWatched ? Icons.notifications_active : Icons.notifications_none,
+                    size: 16,
+                  ),
+                  label: Text('Watched (${EventReminderStore.instance.watchedCount})'),
+                  selected: _onlyWatched,
+                  onSelected: (bool v) => setState(() => _onlyWatched = v),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: _showAddEventFromUrlDialog,
+                icon: const Icon(Icons.add_link, size: 16),
+                label: const Text('Add Event From URL', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
             TrialsSearchToolbar(
               isWide: isWide,
               eventScope: _eventScope,

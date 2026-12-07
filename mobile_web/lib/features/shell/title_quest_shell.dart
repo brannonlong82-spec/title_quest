@@ -438,22 +438,46 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             for (final rawH in rawHealthList) {
               if (rawH is Map) {
                 final hTitle = (rawH['title'] ?? '').toString().trim();
-                final hResult = (rawH['result_value'] ?? '').toString().trim();
-                final hReg = (rawH['registry_number'] ?? '').toString().trim();
+                final hResult = (rawH['result_value'] ?? rawH['result_or_status'] ?? '').toString().trim();
+                final hReg = (rawH['registry_number'] ?? rawH['cert_number'] ?? '').toString().trim();
                 if (hTitle.isEmpty && hResult.isEmpty && hReg.isEmpty) continue;
-                final hDate = (rawH['recorded_date'] ?? '').toString().trim();
+                final hDate = (rawH['recorded_date'] ?? rawH['administered_date'] ?? '').toString().trim();
+                final hDue = (rawH['expires_date'] ?? rawH['next_due_date'] ?? '').toString().trim();
+                final hProv = (rawH['provider_name'] ?? '').toString().trim();
+                final hItemNote = (rawH['notes'] ?? '').toString().trim();
+                final docNote = (payload['progesterone_notes'] ?? payload['notes'] ?? '').toString().trim();
+                final srcSys = (payload['source_system'] ?? 'ocr_upload').toString().trim();
+                final srcRef = (payload['source_reference'] ?? '').toString().trim();
+                final impAt = (payload['imported_at'] ?? DateTime.now().toUtc().toIso8601String()).toString().trim();
+                final noteParts = <String>[
+                  if (hItemNote.isNotEmpty) hItemNote,
+                  if (hProv.isNotEmpty) 'Provider: $hProv',
+                  if (docNote.isNotEmpty && docNote != hItemNote) docNote,
+                  if (srcRef.isNotEmpty) 'Imported from $srcRef ($srcSys)' else 'Imported via $srcSys',
+                ];
+
                 await _api.createHealthRecord(<String, dynamic>{
                   'dog_id': savedDogId,
-                  'record_type': (rawH['category'] ?? 'ofa_clearance').toString(),
+                  'record_type': (rawH['category'] ?? rawH['record_type'] ?? 'ofa_clearance').toString(),
                   'title': hTitle.isNotEmpty ? hTitle : 'Health / Clearance Exam',
                   'result_or_status': hResult,
                   'cert_number': hReg,
                   'administered_date': hDate.isNotEmpty
                       ? hDate
                       : DateTime.now().toIso8601String().substring(0, 10),
-                  'notes': (payload['progesterone_notes'] ?? payload['notes'] ?? '').toString().trim(),
+                  'next_due_date': hDue,
+                  'notes': noteParts.join('\n'),
+                  'source_system': srcSys,
+                  'source_reference': srcRef,
+                  'imported_at': impAt,
                 });
                 savedHealthCount++;
+              }
+              if (savedHealthCount > 0 && mounted) {
+                setState(() {
+                  _healthFocusDogId = savedDogId;
+                  _healthRefreshCounter++;
+                });
               }
             }
 

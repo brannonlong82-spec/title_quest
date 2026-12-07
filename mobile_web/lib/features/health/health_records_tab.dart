@@ -61,7 +61,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
     try {
       return (d.id ?? '').toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[HealthRecordsTab] fetchHealthRecords error: $e');
       return '';
     }
   }
@@ -72,7 +73,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
     try {
       return (d.callName ?? 'Dog').toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[HealthRecordsTab] fetchHealthRecords error: $e');
       return 'Dog';
     }
   }
@@ -98,19 +100,24 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   void didUpdateWidget(covariant HealthRecordsTab oldWidget) {
     super.didUpdateWidget(oldWidget);
     bool shouldReload = false;
-    final focusId = (widget.focusDogId ?? '').trim();
-    if (focusId.isNotEmpty &&
-        focusId != oldWidget.focusDogId &&
-        widget.dogs.any((d) => _dogIdOf(d) == focusId)) {
-      _selectedDogId = focusId;
+
+    if (widget.focusDogId != null &&
+        widget.focusDogId!.isNotEmpty &&
+        widget.focusDogId != oldWidget.focusDogId) {
+      _selectedDogId = widget.focusDogId!;
       shouldReload = true;
     } else if (_selectedDogId.isEmpty && widget.dogs.isNotEmpty) {
       _selectedDogId = _dogIdOf(widget.dogs.first);
       shouldReload = true;
     }
+
     if (widget.refreshCounter != oldWidget.refreshCounter) {
+      if (widget.focusDogId != null && widget.focusDogId!.isNotEmpty) {
+        _selectedDogId = widget.focusDogId!;
+      }
       shouldReload = true;
     }
+
     if (shouldReload) {
       _loadRecords();
     }
@@ -140,7 +147,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
           if (list.isNotEmpty) _formExpanded = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[HealthRecordsTab] fetchHealthRecords error: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
