@@ -21,6 +21,24 @@ import (
 "github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
+type TrialEvent struct {
+ID                string   `json:"id"`
+Title             string   `json:"title"`
+HostClub          string   `json:"host_club"`
+CityState         string   `json:"city_state"`
+State             string   `json:"state"`
+DistanceMiles     int      `json:"distance_miles"`
+DateRange         string   `json:"date_range"`
+ClosesIn          string   `json:"closes_in"`
+RegistrationSite  string   `json:"registration_site"`
+RegistrationURL   string   `json:"registration_url"`
+SportsOffered     []string `json:"sports_offered"`
+Judges            []string `json:"judges"`
+IsMajorCluster    bool     `json:"is_major_cluster"`
+IsFeaturedSponsor bool     `json:"is_featured_sponsor"`
+AIMatchReason     string   `json:"ai_match_reason,omitempty"`
+NeededForDogs     []string `json:"needed_for_dogs,omitempty"`
+}
 type LearnedSiteSource struct {
 ID           string    `json:"id"`
 Domain       string    `json:"domain"`
@@ -89,6 +107,22 @@ PickedEvent bool   `json:"picked_event"`
 FoundCount  int    `json:"found_count"`
 }
 
+type ScheduledRunItem struct {
+ID              string `json:"id"`
+EventName       string `json:"event_name"`
+DayLabel        string `json:"day_label"`
+RingNumber      string `json:"ring_number"`
+TimeDisplay     string `json:"time_display"`
+MinutesFromMid  int    `json:"minutes_from_mid"`
+DogID           string `json:"dog_id"`
+DogName         string `json:"dog_name"`
+Armband         string `json:"armband"`
+Sport           string `json:"sport"`
+ClassName       string `json:"class_name"`
+JudgeName       string `json:"judge_name"`
+DogsAhead       int    `json:"dogs_ahead"`
+AssignedHandler string `json:"assigned_handler"`
+}
 type ProactiveEventAlert struct {
 EventID      string   `json:"event_id"`
 Title        string   `json:"title"`
@@ -739,7 +773,7 @@ return fetchRawPageText(ctx, site.StartURL, 10000)
 func searchSingleSiteWithGemini(ctx context.Context, apiKey string, site LearnedSiteSource, req AgentSearchRequest, targetStates []string, pageSnippet string) ([]TrialEvent, error) {
 model := readEnvValue("GEMINI_MODEL")
 if model == "" {
-model = "gemini-2.5-flash"
+model = "gemini-3.5-flash-lite"
 }
 now := time.Now()
 today := now.Format("January 2, 2006")
@@ -1379,6 +1413,61 @@ return events, alerts, calAdditions
 }
 
 func registerSmartEventAgentRoutes(mux *http.ServeMux, repo ...*db.Repository) {
+
+mux.HandleFunc("POST /api/v1/trials/ai-discover", func(w http.ResponseWriter, r *http.Request) {
+var req AgentSearchRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+http.Error(w, "invalid request body", http.StatusBadRequest)
+return
+}
+if strings.TrimSpace(req.Scope) == "" {
+req.Scope = "all"
+}
+if req.MaxSites <= 0 {
+req.MaxSites = 6
+}
+
+agentMu.Lock()
+if hasPostgresPool() {
+if pgList, err := loadSourcesFromPostgres(r.Context()); err == nil && len(pgList) > 0 {
+agentSources = pgList
+syncMissingSeedsLocked()
+}
+}
+sites, targetStates := rankSitesForQueryWithOriginLocked(req.SportsNeeded, req.State, req.OriginLocation, req.MaxMiles, req.MaxSites)
+agentMu.Unlock()
+
+apiKey := resolveGeminiAPIKey()
+ctx, cancel := context.WithTimeout(r.Context(), 42*time.Second)
+defer cancel()
+
+perSiteEvents := make(map[string][]TrialEvent, len(sites))
+for _, s := range sites {
+sCtx, sCancel := context.WithTimeout(ctx, 25*time.Second)
+snippet := fetchTargetedSiteSnippets(sCtx, s, targetStates)
+if apiKey != "" {
+if found, err := searchSingleSiteWithGemini(sCtx, apiKey, s, req, targetStates, snippet); err == nil {
+perSiteEvents[s.Domain] = found
+}
+}
+sCancel()
+}
+
+deduped, _ := deconflictSiteEvents(perSiteEvents)
+deduped, deadFiltered := verifyEventLinks(ctx, deduped, sites)
+deduped, alerts, _ := enrichUrgencyAndCalendar(req, deduped)
+
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(map[string]any{
+"ai_powered":          apiKey != "",
+"status_message":      fmt.Sprintf("Smart Event Agent searched %d sites (%d verified events)", len(sites), len(deduped)),
+"target_states":       targetStates,
+"dead_links_filtered": deadFiltered,
+"proactive_alerts":    alerts,
+"events":              deduped,
+})
+})
+	registerTrialFromURLRoute(mux)
 if len(repo) > 0 && repo[0] != nil {
 agentRepo = repo[0]
 }
@@ -1736,4 +1825,441 @@ if len(a) > 0 {
 return a
 }
 return b
+}
+
+var (
+reHTMLTitle  = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+reMetaTag    = regexp.MustCompile(`(?is)<meta\s+[^>]*?(?:name|property)=["']([^"']+)["'][^>]*?content=["']([^"']+)["'][^>]*>`)
+reMetaTagRev = regexp.MustCompile(`(?is)<meta\s+[^>]*?content=["']([^"']+)["'][^>]*?(?:name|property)=["']([^"']+)["'][^>]*>`)
+reJSONLD     = regexp.MustCompile(`(?is)<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>`)
+)
+
+type trialFromURLRequest struct {
+URL            string            `json:"url"`
+OriginLocation string            `json:"origin_location"`
+State          string            `json:"state"`
+Sport          string            `json:"sport"`
+Dogs           []aiTrialDogInput `json:"dogs,omitempty"`
+}
+
+func parseURLSlugHints(parsed *url.URL) (clubOrTitle string, akcEventNumber string) {
+if parsed == nil {
+return "", ""
+}
+segs := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+if len(segs) == 0 {
+return "", ""
+}
+last := strings.TrimSpace(segs[len(segs)-1])
+if last == "" || strings.EqualFold(last, "events") {
+return "", ""
+}
+slug := last
+parts := strings.SplitN(last, "-", 2)
+if len(parts) == 2 && len(parts[0]) >= 6 && strings.Trim(parts[0], "0123456789") == "" {
+akcEventNumber = parts[0]
+slug = parts[1]
+}
+words := strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(slug))
+for i, w := range words {
+lw := strings.ToLower(w)
+if i > 0 && (lw == "of" || lw == "and" || lw == "the" || lw == "in" || lw == "at") {
+words[i] = lw
+} else if len(w) > 0 {
+words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
+}
+}
+return strings.Join(words, " "), akcEventNumber
+}
+
+func fetchRichEventPageContext(ctx context.Context, targetURL string) string {
+client := &http.Client{Timeout: 8 * time.Second}
+req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+if err != nil {
+return ""
+}
+req.Header.Set("User-Agent", browserUserAgent)
+req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+resp, err := client.Do(req)
+if err != nil {
+return ""
+}
+defer resp.Body.Close()
+if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+return ""
+}
+bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 768*1024))
+if err != nil {
+return ""
+}
+rawHTML := string(bodyBytes)
+
+var sections []string
+if m := reHTMLTitle.FindStringSubmatch(rawHTML); len(m) > 1 {
+t := strings.TrimSpace(html.UnescapeString(reMultiSpaces.ReplaceAllString(m[1], " ")))
+if t != "" {
+sections = append(sections, "Page Title: "+t)
+}
+}
+for _, m := range reMetaTag.FindAllStringSubmatch(rawHTML, 12) {
+k := strings.ToLower(strings.TrimSpace(m[1]))
+v := strings.TrimSpace(html.UnescapeString(m[2]))
+if v != "" && (strings.Contains(k, "title") || strings.Contains(k, "description") || strings.Contains(k, "site_name")) {
+sections = append(sections, fmt.Sprintf("Meta %s: %s", k, v))
+}
+}
+for _, m := range reMetaTagRev.FindAllStringSubmatch(rawHTML, 12) {
+v := strings.TrimSpace(html.UnescapeString(m[1]))
+k := strings.ToLower(strings.TrimSpace(m[2]))
+if v != "" && (strings.Contains(k, "title") || strings.Contains(k, "description")) {
+sections = append(sections, fmt.Sprintf("Meta %s: %s", k, v))
+}
+}
+for _, m := range reJSONLD.FindAllStringSubmatch(rawHTML, 4) {
+ld := strings.TrimSpace(reMultiSpaces.ReplaceAllString(m[1], " "))
+if ld != "" {
+if len(ld) > 2500 {
+ld = ld[:2500]
+}
+sections = append(sections, "JSON-LD: "+ld)
+}
+}
+if cleanBody := extractCleanEventText(rawHTML, 5000); cleanBody != "" {
+sections = append(sections, "Visible Text: "+cleanBody)
+}
+return strings.Join(sections, "\n")
+}
+
+func extractJSONObject(raw string) string {
+start := strings.Index(raw, "{")
+end := strings.LastIndex(raw, "}")
+if start >= 0 && end > start {
+return raw[start : end+1]
+}
+return ""
+}
+
+func inferSportsFromTitleOrHint(title, sportHint string) []string {
+if s := strings.TrimSpace(sportHint); s != "" {
+return []string{strings.ToLower(s)}
+}
+low := strings.ToLower(title)
+switch {
+case strings.Contains(low, "agility") || strings.Contains(low, "jww") || strings.Contains(low, "mach"):
+return []string{"agility"}
+case strings.Contains(low, "scent"):
+return []string{"scent_work"}
+case strings.Contains(low, "rally"):
+return []string{"rally"}
+case strings.Contains(low, "obedience"):
+return []string{"obedience"}
+case strings.Contains(low, "fast cat") || strings.Contains(low, "coursing"):
+return []string{"fast_cat"}
+default:
+return []string{"conformation"}
+}
+}
+
+func recordDomainFromURL(ctx context.Context, rawURL, label, stateHint string, sportsHint []string) {
+dom, startURL, err := normalizeDomainFromInput(rawURL)
+if err != nil {
+return
+}
+agentMu.Lock()
+ensureSourcesLoadedLocked()
+var saved LearnedSiteSource
+updated := false
+for i := range agentSources {
+if strings.EqualFold(agentSources[i].Domain, dom) {
+agentSources[i].AddedByUser = true
+if agentSources[i].StartURL == "" {
+agentSources[i].StartURL = startURL
+}
+if stateHint != "" && agentSources[i].StateHint == "" {
+agentSources[i].StateHint = strings.ToUpper(strings.TrimSpace(stateHint))
+}
+if len(sportsHint) > 0 && len(agentSources[i].SportsHint) == 0 {
+agentSources[i].SportsHint = sportsHint
+}
+if agentSources[i].TrustScore < 1.5 {
+agentSources[i].TrustScore = 1.5
+} else if agentSources[i].TrustScore < 5.0 {
+agentSources[i].TrustScore += 0.15
+}
+saved = agentSources[i]
+updated = true
+break
+}
+}
+if !updated {
+if strings.TrimSpace(label) == "" {
+label = dom
+}
+saved = LearnedSiteSource{
+ID:          fmt.Sprintf("site-%d", time.Now().UnixNano()),
+Domain:      dom,
+StartURL:    startURL,
+Label:       label,
+SportsHint:  sportsHint,
+StateHint:   strings.ToUpper(strings.TrimSpace(stateHint)),
+AddedByUser: true,
+TrustScore:  1.5,
+LastStatus:  "added_via_event_url",
+CreatedAt:   time.Now().UTC(),
+}
+agentSources = append(agentSources, saved)
+}
+persistLocalJSONLocked()
+agentMu.Unlock()
+
+if hasPostgresPool() {
+_ = upsertSourceToPostgres(ctx, saved)
+}
+}
+
+func extractEventFromURLWithGemini(ctx context.Context, apiKey, targetURL, slugClub, akcEventNum, pageSnippet, hintState, hintSport string) (*TrialEvent, error) {
+model := readEnvValue("GEMINI_MODEL")
+if model == "" {
+model = "gemini-3.5-flash-lite"
+}
+prompt := fmt.Sprintf(`Extract the real AKC dog show or trial details for this event URL.
+Event URL: %s
+Club / Slug Hint: %s
+AKC Event Number Hint: %s
+User State Filter Hint (do NOT use if event is in another state): %s
+Sport Filter Hint: %s
+Fetched Page Metadata & Text:
+%s
+
+If Fetched Page Metadata & Text is sparse (client-rendered page), use Google Search to look up the AKC event ("%s" %s) to find its actual city/state, event dates, closing date, superintendent/secretary, judges, and sports offered (e.g. conformation, obedience, rally, agility, scent_work, fast_cat). Do NOT list all sports unless actually offered at this event.
+Return ONLY a single valid JSON object (no markdown prose) with keys:
+{
+  "title": "Official Event Name",
+  "host_club": "Hosting Club Name",
+  "city_state": "City, ST",
+  "state": "ST",
+  "date_range": "e.g. Mar 14-15, 2026",
+  "closes_in": "e.g. Closes Feb 25, 2026 or Entries Closed",
+  "registration_site": "ShowDogCentral / Superintendent Name",
+  "registration_url": "%s",
+  "sports_offered": ["conformation"],
+  "judges": [],
+  "is_major_cluster": false,
+  "ai_match_reason": "1 sentence summary of the event, venue, and offered sports"
+}`, targetURL, slugClub, akcEventNum, hintState, hintSport, pageSnippet, slugClub, akcEventNum, targetURL)
+
+callOnce := func(withSearch bool) (*TrialEvent, error) {
+payload := map[string]any{
+"contents": []map[string]any{
+{"role": "user", "parts": []map[string]string{{"text": prompt}}},
+},
+"generationConfig": map[string]any{
+"temperature": 0.1,
+},
+}
+if withSearch {
+payload["tools"] = []map[string]any{
+{"google_search": map[string]any{}},
+}
+}
+rawBody, err := json.Marshal(payload)
+if err != nil {
+return nil, err
+}
+endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
+httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+if err != nil {
+return nil, err
+}
+httpReq.Header.Set("Content-Type", "application/json")
+
+client := &http.Client{Timeout: 22 * time.Second}
+resp, err := client.Do(httpReq)
+if err != nil {
+return nil, err
+}
+defer resp.Body.Close()
+if resp.StatusCode != http.StatusOK {
+return nil, fmt.Errorf("gemini status %d", resp.StatusCode)
+}
+var gemResp struct {
+Candidates []struct {
+Content struct {
+Parts []struct {
+Text string `json:"text"`
+} `json:"parts"`
+} `json:"content"`
+} `json:"candidates"`
+}
+if err := json.NewDecoder(resp.Body).Decode(&gemResp); err != nil {
+return nil, err
+}
+if len(gemResp.Candidates) == 0 || len(gemResp.Candidates[0].Content.Parts) == 0 {
+return nil, fmt.Errorf("empty gemini response")
+}
+var combined strings.Builder
+for _, p := range gemResp.Candidates[0].Content.Parts {
+combined.WriteString(p.Text)
+}
+objText := extractJSONObject(combined.String())
+if objText == "" {
+return nil, fmt.Errorf("no JSON object in response")
+}
+var ev TrialEvent
+if err := json.Unmarshal([]byte(objText), &ev); err != nil {
+return nil, err
+}
+if strings.TrimSpace(ev.Title) == "" {
+return nil, fmt.Errorf("missing extracted title")
+}
+if strings.TrimSpace(ev.RegistrationURL) == "" {
+ev.RegistrationURL = targetURL
+}
+if strings.TrimSpace(ev.RegistrationSite) == "" {
+ev.RegistrationSite = detectRegSite(ev.RegistrationURL)
+}
+if ev.State == "" {
+ev.State = extractStateFromLocation(ev.CityState)
+}
+if len(ev.SportsOffered) == 0 {
+ev.SportsOffered = inferSportsFromTitleOrHint(ev.Title+" "+ev.HostClub, hintSport)
+}
+if ev.ID == "" {
+ev.ID = fmt.Sprintf("url-%d", time.Now().UnixMilli())
+}
+if ev.AIMatchReason == "" {
+ev.AIMatchReason = "Extracted from pasted event link."
+}
+return &ev, nil
+}
+
+if ev, err := callOnce(true); err == nil && ev != nil {
+return ev, nil
+}
+return callOnce(false)
+}
+
+func registerTrialFromURLRoute(mux *http.ServeMux) {
+mux.HandleFunc("POST /api/v1/trials/from-url", func(w http.ResponseWriter, r *http.Request) {
+var req trialFromURLRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+http.Error(w, "invalid request body", http.StatusBadRequest)
+return
+}
+rawURL := strings.TrimSpace(req.URL)
+parsed, err := url.ParseRequestURI(rawURL)
+if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+http.Error(w, "please provide a valid http or https event URL", http.StatusBadRequest)
+return
+}
+
+slugTitle, akcEventNum := parseURLSlugHints(parsed)
+snippet := fetchRichEventPageContext(r.Context(), rawURL)
+
+var created *TrialEvent
+if apiKey := resolveGeminiAPIKey(); apiKey != "" {
+aiCtx, aiCancel := context.WithTimeout(r.Context(), 25*time.Second)
+defer aiCancel()
+if extracted, aiErr := extractEventFromURLWithGemini(aiCtx, apiKey, rawURL, slugTitle, akcEventNum, snippet, req.State, req.Sport); aiErr == nil && extracted != nil {
+created = extracted
+}
+}
+
+host := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+if created == nil {
+title := slugTitle
+if title != "" && akcEventNum != "" {
+title = fmt.Sprintf("%s (AKC #%s)", slugTitle, akcEventNum)
+} else if title == "" {
+title = fmt.Sprintf("Event Link (%s)", host)
+}
+hostClub := firstNonEmpty(slugTitle, host)
+sports := inferSportsFromTitleOrHint(title, req.Sport)
+created = &TrialEvent{
+ID:               fmt.Sprintf("url-%d", time.Now().UnixMilli()),
+Title:            title,
+HostClub:         hostClub,
+CityState:        "Verify Venue on Event Page",
+State:            "",
+DateRange:        "Verify Dates on Event Page",
+ClosesIn:         "Check Premium / Entry Status",
+SportsOffered:    sports,
+NeededForDogs:    matchDogsForSports(req.Dogs, sports),
+AIMatchReason:    "Parsed from event URL slug; confirm venue and closing date on the event page.",
+RegistrationSite: detectRegSite(rawURL),
+RegistrationURL:  rawURL,
+}
+} else if len(created.NeededForDogs) == 0 && len(req.Dogs) > 0 {
+created.NeededForDogs = matchDogsForSports(req.Dogs, created.SportsOffered)
+}
+
+alive, linkStatus := probeSingleURL(r.Context(), created.RegistrationURL)
+recordDomainFromURL(r.Context(), rawURL, created.HostClub, created.State, created.SportsOffered)
+
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(map[string]any{
+"event":         created,
+"link_verified": alive,
+"link_status":   linkStatus,
+})
+})
+}
+func readEnvValue(key string) string {
+if val := strings.TrimSpace(os.Getenv(key)); val != "" {
+return val
+}
+raw, err := os.ReadFile(".env")
+if err != nil {
+return ""
+}
+for _, line := range strings.Split(string(raw), "\n") {
+trimmed := strings.TrimSpace(line)
+if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+continue
+}
+parts := strings.SplitN(trimmed, "=", 2)
+if len(parts) == 2 && strings.TrimSpace(parts[0]) == key {
+return strings.Trim(strings.TrimSpace(parts[1]), `"'`)
+}
+}
+return ""
+}
+func resolveGeminiAPIKey() string {
+for _, k := range []string{"GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"} {
+if v := readEnvValue(k); v != "" && v != "PASTE_YOUR_GOOGLE_AI_KEY_HERE" {
+return v
+}
+}
+return ""
+}
+func extractJSONArray(raw string) string {
+start := strings.Index(raw, "[")
+end := strings.LastIndex(raw, "]")
+if start >= 0 && end > start {
+return raw[start : end+1]
+}
+return ""
+}
+func normalizeRegistrationURL(site, rawURL string) string {
+u := strings.TrimSpace(rawURL)
+if strings.HasPrefix(strings.ToLower(u), "http://") || strings.HasPrefix(strings.ToLower(u), "https://") {
+return u
+}
+lowerSite := strings.ToLower(site)
+switch {
+case strings.Contains(lowerSite, "showdogcentral"):
+return "https://showdogcentral.com/events"
+case strings.Contains(lowerSite, "infodog") || strings.Contains(lowerSite, "mb-f"):
+return "https://www.infodog.com/show/state_shows.htm"
+case strings.Contains(lowerSite, "foy"):
+return "https://foytrentdogshows.com"
+case strings.Contains(lowerSite, "onofrio"):
+return "https://www.onofrio.com"
+case strings.Contains(lowerSite, "baray"):
+return "https://www.barayevents.com"
+case strings.Contains(lowerSite, "perfdog"):
+return "https://www.perfdog.com"
+default:
+return "https://webapps.akc.org/event-search/"
+}
 }

@@ -62,7 +62,7 @@ log.Println("DATABASE_URL not set — running with in-memory store + JSON rules 
 }
 
 mux := http.NewServeMux()
-	registerSmartEventAgentRoutes(mux)
+	registerSmartEventAgentRoutes(mux, repo)
 
 mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 w.Header().Set("Content-Type", "application/json")
