@@ -40,7 +40,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
   bool _loading = true;
   bool _saving = false;
-  bool _formExpanded = true;
+  bool _formExpanded = false;
   List<JsonObj> _records = [];
 
   static const Map<String, List<String>> _presetsByCategory = {

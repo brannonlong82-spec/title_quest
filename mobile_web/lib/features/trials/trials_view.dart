@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import 'events_calendar_view.dart';
 import 'event_reminders.dart';
 import 'show_day_live_tab.dart';
 import 'trial_event_card.dart';
@@ -401,11 +402,11 @@ class _TrialsViewState extends State<TrialsView> {
   Future<void> _addEventToSchedule(JsonObj ev) async {
     final targetDog = (_selectedFilterDogIdx >= 0 && _selectedFilterDogIdx < widget.dogs.length)
         ? widget.dogs[_selectedFilterDogIdx]
-        : (widget.dogs.toString().isNotEmpty ? widget.dogs.first : null);
+        : (widget.dogs.isNotEmpty ? widget.dogs.first : null);
 
     if (targetDog != null) {
       final judges = (ev['judges'] as List<dynamic>? ?? []);
-      final firstJudge = judges.toString().isNotEmpty ? judges.first.toString() : 'TBA';
+      final firstJudge = judges.isNotEmpty ? judges.first.toString() : 'TBA';
 
       await widget.api.saveScheduledRun({
         'event_name': (ev['title'] ?? 'Upcoming Show').toString(),
@@ -450,6 +451,22 @@ class _TrialsViewState extends State<TrialsView> {
     }
   }
 
+  Widget _buildCalendarTab() {
+    return EventsCalendarView(
+      events: _events,
+      scheduledRuns: _runs,
+      dogs: widget.dogs,
+      onOpenEvent: (ev) async {
+        final bool isPortal = ev['data_source'] == 'live_portal_link';
+        if (isPortal) {
+          await _openRegistrationLink(ev);
+        } else {
+          await _addEventToSchedule(ev);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -477,7 +494,12 @@ class _TrialsViewState extends State<TrialsView> {
                       ButtonSegment(
                         value: 1,
                         icon: const Icon(Icons.schedule, size: 16),
-                        label: Text(_conflicts.toString().isNotEmpty ? 'Show Day (${_conflicts.length})' : 'Show Day Live'),
+                        label: Text(_conflicts.isNotEmpty ? 'Show Day (${_conflicts.length})' : 'Show Day Live'),
+                      ),
+                      const ButtonSegment(
+                        value: 2,
+                        icon: Icon(Icons.calendar_month, size: 16),
+                        label: Text('Calendar'),
                       ),
                     ],
                     selected: {_mode},
@@ -513,15 +535,13 @@ class _TrialsViewState extends State<TrialsView> {
               ),
             ),
             Expanded(
-              child: _mode == 0
-                  ? _buildDiscoverFeed()
-                  : ShowDayLiveTab(
+              child: _mode == 0 ? _buildDiscoverFeed() : (_mode == 1 ? ShowDayLiveTab(
                       runs: _runs,
                       conflicts: _conflicts,
                       dogs: widget.dogs,
                       onCycleHandler: _cycleHandler,
                       onQuickLogFromSchedule: widget.onQuickLogFromSchedule,
-                    ),
+                    ) : _buildCalendarTab()),
             ),
           ],
         ),
@@ -647,7 +667,7 @@ class _TrialsViewState extends State<TrialsView> {
                 },
               )
             else
-              ..._events.map(
+              ..._events.where((ev) => !_onlyWatched || EventReminderStore.instance.isWatched(ev)).map(
                 (ev) => TrialEventCard(
                   event: JsonObj.from(ev)..['needed_for_dogs'] = _computeRealNeededDogs(ev),
                   unseenAlerts: _findUnseenJudgeAlerts(ev),
@@ -655,7 +675,7 @@ class _TrialsViewState extends State<TrialsView> {
                   onOpenRegistration: () => _openRegistrationLink(ev),
                 ),
               ),
-            if (_groundingSources.toString().isNotEmpty) ...[
+            if (_groundingSources.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text(
                 'Verified Event Sources:',

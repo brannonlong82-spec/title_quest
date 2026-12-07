@@ -323,6 +323,22 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
         _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint']);
         _fillIfNotEmpty(_regNameCtrl, parsed['registered_name']);
+        if (!_isNewDog && widget.dogs.isNotEmpty) {
+          final extCall = (_callNameCtrl.text).trim().toLowerCase();
+          final extReg = (_regNameCtrl.text).trim().toLowerCase();
+          final extAkc = (parsed['akc_number'] ?? '').toString().trim().toLowerCase();
+          for (final d in widget.dogs) {
+            final dCall = d.callName.trim().toLowerCase();
+            final dReg = d.registeredName.trim().toLowerCase();
+            final dAkc = d.akcNumber.trim().toLowerCase();
+            if ((extAkc.isNotEmpty && dAkc == extAkc) ||
+                (extCall.isNotEmpty && dCall == extCall) ||
+                (extReg.isNotEmpty && (dReg == extReg || (dCall.isNotEmpty && extReg.contains(dCall))))) {
+              _selectedDogId = d.id;
+              break;
+            }
+          }
+        }
         _fillIfNotEmpty(_breedCtrl, parsed['breed']);
         _fillIfNotEmpty(_dobCtrl, parsed['date_of_birth']);
         final s = (parsed['sex'] ?? '').toString().trim().toUpperCase();
@@ -580,6 +596,20 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               candidateName.toLowerCase() == existingDog.registeredName.trim().toLowerCase() ||
               _matchesExistingDogName(candidateName);
 
+          DogProfile targetDogObj = existingDog;
+          if (candidateName.isNotEmpty &&
+              candidateName.toLowerCase() != existingDog.callName.trim().toLowerCase() &&
+              candidateName.toLowerCase() != existingDog.registeredName.trim().toLowerCase()) {
+            for (final d in widget.dogs) {
+              final cLow = candidateName.toLowerCase();
+              if (d.callName.trim().toLowerCase() == cLow || d.registeredName.trim().toLowerCase() == cLow) {
+                targetDogObj = d;
+                effectiveDogId = d.id;
+                break;
+              }
+            }
+          }
+
           if (!sameDog) {
             final shouldCreate = await _confirmCreateNewDogPrompt(candidateName);
             if (!shouldCreate) return;
@@ -588,12 +618,14 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           } else {
             payload = await applyImportWithConflictCheck(
               context: context,
-              dogName: existingDog.callName,
-              existingDog: existingDog.toJson(),
+              dogName: targetDogObj.callName,
+              existingDog: targetDogObj.toJson(),
               incomingFields: payload,
               existingSource: 'Current Profile',
               incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
             );
+            payload['health_entries'] = healthMaps;
+            payload['title_entries'] = titleMaps;
           }
         }
       }
@@ -1122,9 +1154,10 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 108,
+                      width: 114,
                       child: DropdownButtonFormField<String>(
                         key: ValueKey('add_data_sex_$_sex'),
+                        isExpanded: true,
                         initialValue: _sex,
                         decoration: const InputDecoration(labelText: 'Sex', border: OutlineInputBorder(), isDense: true),
                         items: const [

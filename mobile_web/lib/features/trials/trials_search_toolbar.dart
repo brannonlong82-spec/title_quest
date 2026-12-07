@@ -191,10 +191,7 @@ class TrialsSearchToolbar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+          Wrap(spacing: 4, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 ChoiceChip(
                   visualDensity: VisualDensity.compact,
                   avatar: const Icon(Icons.track_changes, size: 15),
@@ -233,7 +230,6 @@ class TrialsSearchToolbar extends StatelessWidget {
                 ],
               ],
             ),
-          ),
           const SizedBox(height: 12),
           if (isWide)
             Row(

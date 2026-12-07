@@ -473,12 +473,6 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                 });
                 savedHealthCount++;
               }
-              if (savedHealthCount > 0 && mounted) {
-                setState(() {
-                  _healthFocusDogId = savedDogId;
-                  _healthRefreshCounter++;
-                });
-              }
             }
 
             final rawTitleList = (payload['title_entries'] as List?) ?? const [];
@@ -513,6 +507,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             }
 
             await _loadRosterFromSupabase();
+            // Refresh & focus Health tab after saving
+            if (savedHealthCount > 0 && mounted) {
+              setState(() {
+                _healthFocusDogId = savedDogId;
+                _healthRefreshCounter++;
+                if (savedTitleCount == 0) _tabIndex = 3;
+              });
+            }
             messenger.showSnackBar(
               SnackBar(
                 content: Text(
