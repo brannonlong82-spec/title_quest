@@ -334,10 +334,11 @@ json.NewEncoder(w).Encode(map[string]any{
 
 registerTrialRoutes(mux)
 	registerOCRRoutes(mux)
-	registerSocialAndCanvaRoutes(mux)
+	registerSocialAndCanvaRoutes(mux, repo)
 	registerRegistryImportRoutes(mux)
 	registerHeatTrackerRoutes(mux, repo)
-	registerLitterBuyerRoutes(mux)
+	registerLitterBuyerRoutes(mux, repo)
+	registerKennelOpsRoutes(mux, repo)
 	registerPasswordResetRoutes(mux, repo)
 	registerDogRoutes(mux, repo)
 	registerShowAlbumRoutes(mux, repo)

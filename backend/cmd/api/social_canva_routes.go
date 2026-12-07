@@ -14,7 +14,11 @@ import (
 "os"
 "strings"
 "sync"
-"time"
+"context"
+	"log"
+	"time"
+
+	"github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
 type SocialFeedLinks struct {
@@ -65,31 +69,7 @@ Scope        string    `json:"scope"`
 
 var (
 socialStoreMu sync.RWMutex
-socialStore   = map[string]SocialProfilePayload{
-"kennel:default": {
-Scope:                  "kennel",
-TargetID:               "default",
-FallbackToKennelSocial: true,
-Links: SocialFeedLinks{
-Facebook: "https://facebook.com/StarlightKennels",
-X:        "https://x.com/StarlightKennel",
-Bluesky:  "https://bsky.app/profile/starlightkennels.bsky.social",
-TikTok:   "https://tiktok.com/@starlightkennels",
-YouTube:  "https://youtube.com/@StarlightKennels",
-},
-},
-"dog:11111111-1111-1111-1111-111111111111": {
-Scope:    "dog",
-TargetID: "11111111-1111-1111-1111-111111111111",
-Links: SocialFeedLinks{
-Facebook: "https://facebook.com/PippaTheAussie",
-X:        "https://x.com/PippaTheAussie",
-Bluesky:  "https://bsky.app/profile/pippatheaussie.bsky.social",
-TikTok:   "https://tiktok.com/@pippatheaussie",
-YouTube:  "https://youtube.com/@PippaTheAussie",
-},
-},
-}
+socialStore   = map[string]SocialProfilePayload{}
 
 canvaPKCEMu     sync.Mutex
 canvaPKCEStates = map[string]pkceAuthState{} // keyed by OAuth state param
@@ -207,35 +187,69 @@ tok.ExpiresAt = time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second)
 return tok, nil
 }
 
-func registerSocialAndCanvaRoutes(mux *http.ServeMux) {
-// GET /api/v1/social/links?scope=kennel|dog&id=...
+func registerSocialAndCanvaRoutes(mux *http.ServeMux, repo *db.Repository) {
+if repo != nil && repo.Pool() != nil {
+_, err := repo.Pool().Exec(context.Background(), `
+CREATE TABLE IF NOT EXISTS social_links_profiles (
+profile_key TEXT PRIMARY KEY,
+scope TEXT NOT NULL,
+target_id TEXT NOT NULL,
+fallback_to_kennel_social BOOLEAN NOT NULL DEFAULT TRUE,
+links JSONB NOT NULL DEFAULT '{}'::jsonb,
+updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`)
+if err != nil {
+log.Printf("Warning: social_links_profiles schema init failed: %v", err)
+}
+}
+
 mux.HandleFunc("GET /api/v1/social/links", func(w http.ResponseWriter, r *http.Request) {
 scope := strings.TrimSpace(r.URL.Query().Get("scope"))
 if scope == "" {
 scope = "kennel"
 }
 id := strings.TrimSpace(r.URL.Query().Get("id"))
-if id == "" {
+if id == "" || id == "default" {
+if authUID, err := extractUserIDFromAuth(r, repo); err == nil && authUID != "" {
+id = authUID
+} else {
 id = "default"
+}
 }
 key := scope + ":" + id
 
-socialStoreMu.RLock()
-profile, ok := socialStore[key]
-if !ok {
-profile = SocialProfilePayload{
+profile := SocialProfilePayload{
 Scope:                  scope,
 TargetID:               id,
 FallbackToKennelSocial: true,
 }
+
+loadedFromDB := false
+if repo != nil && repo.Pool() != nil {
+var linksBytes []byte
+err := repo.Pool().QueryRow(r.Context(), `
+SELECT fallback_to_kennel_social, links
+FROM social_links_profiles
+WHERE profile_key = $1
+`, key).Scan(&profile.FallbackToKennelSocial, &linksBytes)
+if err == nil {
+_ = json.Unmarshal(linksBytes, &profile.Links)
+loadedFromDB = true
+}
+}
+if !loadedFromDB {
+socialStoreMu.RLock()
+if memP, ok := socialStore[key]; ok {
+profile = memP
 }
 socialStoreMu.RUnlock()
+}
 
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(profile)
 })
 
-// PUT /api/v1/social/links
 mux.HandleFunc("PUT /api/v1/social/links", func(w http.ResponseWriter, r *http.Request) {
 var req SocialProfilePayload
 if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -245,10 +259,26 @@ return
 if req.Scope == "" {
 req.Scope = "kennel"
 }
-if req.TargetID == "" {
+if req.TargetID == "" || req.TargetID == "default" {
+if authUID, err := extractUserIDFromAuth(r, repo); err == nil && authUID != "" {
+req.TargetID = authUID
+} else {
 req.TargetID = "default"
 }
+}
 key := req.Scope + ":" + req.TargetID
+
+if repo != nil && repo.Pool() != nil {
+linksBytes, _ := json.Marshal(req.Links)
+_, _ = repo.Pool().Exec(r.Context(), `
+INSERT INTO social_links_profiles (profile_key, scope, target_id, fallback_to_kennel_social, links, updated_at)
+VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
+ON CONFLICT (profile_key) DO UPDATE
+SET fallback_to_kennel_social = EXCLUDED.fallback_to_kennel_social,
+    links = EXCLUDED.links,
+    updated_at = NOW()
+`, key, req.Scope, req.TargetID, req.FallbackToKennelSocial, string(linksBytes))
+}
 
 socialStoreMu.Lock()
 socialStore[key] = req
@@ -257,7 +287,6 @@ socialStoreMu.Unlock()
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(req)
 })
-
 // GET /api/v1/social/canva/status?user_key=...
 mux.HandleFunc("GET /api/v1/social/canva/status", func(w http.ResponseWriter, r *http.Request) {
 userKey := strings.TrimSpace(r.URL.Query().Get("user_key"))
