@@ -5,33 +5,58 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../core/api_client.dart';
 
+String _safePdfText(String input) {
+  var s = input.trim();
+  if (s.isEmpty) return '';
+  s = s
+      .replaceAll('\u2014', '-')
+      .replaceAll('\u2013', '-')
+      .replaceAll('\u2022', ' | ')
+      .replaceAll('\u2018', "'")
+      .replaceAll('\u2019', "'")
+      .replaceAll('\u201c', '"')
+      .replaceAll('\u201d', '"');
+  // Strip control characters and unmapped Latin/Unicode symbols that render as boxes in standard PDF fonts
+  final buf = StringBuffer();
+  for (final codeUnit in s.runes) {
+    if (codeUnit == 10 || codeUnit == 13 || codeUnit == 9) {
+      buf.write(' ');
+    } else if (codeUnit >= 32 && codeUnit <= 126) {
+      buf.writeCharCode(codeUnit);
+    } else if (codeUnit >= 192 && codeUnit <= 255) {
+      buf.writeCharCode(codeUnit);
+    }
+  }
+  return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
 String _readDogField(dynamic dog, String snakeKey, [String? camelProp]) {
   if (dog == null) return '';
   if (dog is Map) {
-    return (dog[snakeKey] ?? (camelProp != null ? dog[camelProp] : '') ?? '').toString().trim();
+    return _safePdfText((dog[snakeKey] ?? (camelProp != null ? dog[camelProp] : '') ?? '').toString());
   }
   try {
     switch (snakeKey) {
       case 'id':
-        return (dog.id ?? '').toString().trim();
+        return _safePdfText((dog.id ?? '').toString());
       case 'call_name':
-        return (dog.callName ?? '').toString().trim();
+        return _safePdfText((dog.callName ?? '').toString());
       case 'registered_name':
-        return (dog.registeredName ?? '').toString().trim();
+        return _safePdfText((dog.registeredName ?? '').toString());
       case 'breed':
-        return (dog.breed ?? '').toString().trim();
+        return _safePdfText((dog.breed ?? '').toString());
       case 'sex':
-        return (dog.sex ?? '').toString().trim();
+        return _safePdfText((dog.sex ?? '').toString());
       case 'akc_number':
-        return (dog.akcNumber ?? '').toString().trim();
+        return _safePdfText((dog.akcNumber ?? '').toString());
       case 'microchip_number':
-        return (dog.microchipNumber ?? '').toString().trim();
+        return _safePdfText((dog.microchipNumber ?? '').toString());
       case 'chic_number':
-        return (dog.chicNumber ?? '').toString().trim();
+        return _safePdfText((dog.chicNumber ?? '').toString());
       case 'sire_name':
-        return (dog.sireName ?? '').toString().trim();
+        return _safePdfText((dog.sireName ?? '').toString());
       case 'dam_name':
-        return (dog.damName ?? '').toString().trim();
+        return _safePdfText((dog.damName ?? '').toString());
       default:
         return '';
     }
@@ -53,6 +78,29 @@ String _categoryHeading(String recordType) {
   }
 }
 
+String _formatCleanNotesForPdf(JsonObj rec) {
+  final rawNotes = _safePdfText((rec['notes'] ?? '').toString());
+  final lines = rawNotes
+      .split(RegExp(r'\s*\|\s*|\n+'))
+      .map((part) => part.trim())
+      .where((part) =>
+          part.isNotEmpty &&
+          !part.startsWith('Imported from ') &&
+          !part.startsWith('Imported via ') &&
+          !part.startsWith('Source:') &&
+          part != 'Entered manually')
+      .toList();
+
+  final srcRef = _safePdfText((rec['source_reference'] ?? '').toString());
+  final srcSys = _safePdfText((rec['source_system'] ?? '').toString());
+  if (srcRef.isNotEmpty) {
+    lines.add('File: $srcRef');
+  } else if (srcSys.isNotEmpty && srcSys != 'manual') {
+    lines.add('Source: $srcSys');
+  }
+  return lines.isEmpty ? '-' : lines.join(' | ');
+}
+
 Future<Uint8List> buildHealthRecordPdfBytes({
   required dynamic dog,
   required List<JsonObj> records,
@@ -60,7 +108,8 @@ Future<Uint8List> buildHealthRecordPdfBytes({
 }) async {
   final doc = pw.Document();
 
-  final callName = _readDogField(dog, 'call_name').isEmpty ? 'Dog' : _readDogField(dog, 'call_name');
+  final rawCall = _readDogField(dog, 'call_name');
+  final callName = rawCall.isEmpty ? 'Dog' : rawCall;
   final regName = _readDogField(dog, 'registered_name');
   final breed = _readDogField(dog, 'breed');
   final sex = _readDogField(dog, 'sex');
@@ -69,6 +118,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
   final chicNum = _readDogField(dog, 'chic_number');
   final sireName = _readDogField(dog, 'sire_name');
   final damName = _readDogField(dog, 'dam_name');
+  final safeKennel = _safePdfText(kennelName);
 
   final now = DateTime.now().toLocal();
   final generatedLabel =
@@ -99,30 +149,52 @@ Future<Uint8List> buildHealthRecordPdfBytes({
         ),
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'OFFICIAL HEALTH & OFA RECORD DOSSIER',
-                  style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: navy),
+            pw.Expanded(
+              child: pw.Padding(
+                padding: const pw.EdgeInsets.only(right: 16),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'OFFICIAL HEALTH & OFA RECORD DOSSIER',
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: navy),
+                    ),
+                    pw.SizedBox(height: 3),
+                    pw.Text(
+                      regName.isNotEmpty ? '$callName - $regName' : callName,
+                      softWrap: true,
+                      style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ],
                 ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  regName.isNotEmpty ? '$callName — $regName' : callName,
-                  style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
-                ),
-              ],
+              ),
             ),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                if (kennelName.isNotEmpty)
-                  pw.Text(kennelName, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                pw.Text('Generated: $generatedLabel', style: const pw.TextStyle(fontSize: 9, color: slate)),
-                pw.Text('Title Quest Health Vault', style: const pw.TextStyle(fontSize: 8, color: slate)),
-              ],
+            pw.SizedBox(
+              width: 135,
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  if (safeKennel.isNotEmpty)
+                    pw.Text(
+                      safeKennel,
+                      textAlign: pw.TextAlign.right,
+                      softWrap: true,
+                      style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+                    ),
+                  pw.Text(
+                    'Generated: $generatedLabel',
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 8.5, color: slate),
+                  ),
+                  pw.Text(
+                    'Title Quest Health Vault',
+                    textAlign: pw.TextAlign.right,
+                    style: const pw.TextStyle(fontSize: 8, color: slate),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -136,7 +208,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              'Confidential Canine Health & Clearance Summary • Title Quest',
+              'Confidential Canine Health & Clearance Summary | Title Quest',
               style: const pw.TextStyle(fontSize: 8, color: slate),
             ),
             pw.Text(
@@ -147,7 +219,6 @@ Future<Uint8List> buildHealthRecordPdfBytes({
         ),
       ),
       build: (pw.Context ctx) => [
-        // Vital Identity Card
         pw.Container(
           width: double.infinity,
           padding: const pw.EdgeInsets.all(12),
@@ -157,7 +228,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
             border: pw.Border.all(color: borderCol, width: 0.8),
           ),
           child: pw.Wrap(
-            spacing: 24,
+            spacing: 22,
             runSpacing: 8,
             children: [
               _metaItem('Call Name', callName),
@@ -173,7 +244,6 @@ Future<Uint8List> buildHealthRecordPdfBytes({
           ),
         ),
         pw.SizedBox(height: 16),
-
         if (records.isEmpty)
           pw.Container(
             padding: const pw.EdgeInsets.all(16),
@@ -198,37 +268,32 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                 border: pw.TableBorder.all(color: borderCol, width: 0.6),
                 headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
                 headerDecoration: const pw.BoxDecoration(color: navy),
-                cellStyle: const pw.TextStyle(fontSize: 9),
+                cellStyle: const pw.TextStyle(fontSize: 8.5),
                 cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 columnWidths: {
-                  0: const pw.FlexColumnWidth(2.4),
-                  1: const pw.FlexColumnWidth(1.5),
-                  2: const pw.FlexColumnWidth(1.6),
+                  0: const pw.FlexColumnWidth(2.0),
+                  1: const pw.FlexColumnWidth(1.3),
+                  2: const pw.FlexColumnWidth(1.8),
                   3: const pw.FlexColumnWidth(1.3),
-                  4: const pw.FlexColumnWidth(2.6),
+                  4: const pw.FlexColumnWidth(2.8),
                 },
                 headers: const ['Test / Vaccine', 'Result / Status', 'OFA / Cert #', 'Next Due', 'Notes & Provenance'],
                 data: grouped[catKey]!.map((rec) {
-                  final title = (rec['title'] ?? '').toString();
-                  final result = (rec['result_or_status'] ?? '—').toString();
-                  final cert = (rec['cert_number'] ?? '—').toString();
-                  final due = (rec['next_due_date'] ?? '—').toString();
-                  final rawNotes = (rec['notes'] ?? '').toString().replaceAll('\n', ' • ').trim();
-                  final srcSys = (rec['source_system'] ?? '').toString().trim();
-                  final srcRef = (rec['source_reference'] ?? '').toString().trim();
-                  final admDate = (rec['administered_date'] ?? '').toString().trim();
-                  final metaParts = <String>[
-                    if (admDate.isNotEmpty) 'Date: $admDate',
-                    if (rawNotes.isNotEmpty) rawNotes,
-                    'Source: $srcSys${srcRef.isNotEmpty ? ' ($srcRef)' : ''}',
-                  ];
-                  final notes = metaParts.join(' • ');
+                  final title = _safePdfText((rec['title'] ?? '').toString());
+                  final result = _safePdfText((rec['result_or_status'] ?? '').toString());
+                  final cert = _safePdfText((rec['cert_number'] ?? '').toString());
+                  final adminDate = _safePdfText((rec['administered_date'] ?? '').toString());
+                  final dueDate = _safePdfText((rec['next_due_date'] ?? '').toString());
+                  final dueCell = dueDate.isNotEmpty
+                      ? dueDate
+                      : (adminDate.isNotEmpty ? 'Exam: $adminDate' : 'N/A');
+                  final notesCell = _formatCleanNotesForPdf(rec);
                   return [
-                    title,
-                    result.isEmpty ? '—' : result,
-                    cert.isEmpty ? '—' : cert,
-                    due.isEmpty ? '—' : due,
-                    notes.isEmpty ? '—' : notes,
+                    title.isEmpty ? 'Health Record' : title,
+                    result.isEmpty ? 'N/A' : result,
+                    cert.isEmpty ? 'N/A' : cert,
+                    dueCell,
+                    notesCell,
                   ];
                 }).toList(),
               ),
@@ -251,7 +316,7 @@ pw.Widget _metaItem(String label, String value) {
         style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: const PdfColor.fromInt(0xFF64748B)),
       ),
       pw.SizedBox(height: 1),
-      pw.Text(value, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+      pw.Text(value, style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold)),
     ],
   );
 }
@@ -263,7 +328,8 @@ Future<void> exportAndShareHealthRecordPdf({
   String kennelName = '',
   bool shareDirectly = false,
 }) async {
-  final callName = _readDogField(dog, 'call_name').isEmpty ? 'Dog' : _readDogField(dog, 'call_name');
+  final rawCall = _readDogField(dog, 'call_name');
+  final callName = rawCall.isEmpty ? 'Dog' : rawCall;
   final safeFileName = '${callName.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}_Health_Records.pdf';
 
   try {
