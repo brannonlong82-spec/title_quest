@@ -611,7 +611,7 @@ Sport          string `json:"sport"`
 func extractEventFromURLWithGemini(ctx context.Context, apiKey, targetURL, pageSnippet, hintState, hintSport string) (*TrialEvent, error) {
 model := readEnvValue("GEMINI_MODEL")
 if model == "" {
-model = "gemini-2.5-flash"
+model = "gemini-3.5-flash-lite"
 }
 prompt := fmt.Sprintf(`Extract dog show / trial event details from this URL and page text.
 URL: %s

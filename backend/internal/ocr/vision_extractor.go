@@ -241,7 +241,7 @@ Notes:           strings.TrimSpace(rawText),
 func callGeminiVisionExtractor(ctx context.Context, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
 model := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
 if model == "" {
-model = "gemini-2.5-flash"
+model = "gemini-3.5-flash-lite"
 }
 endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
 
