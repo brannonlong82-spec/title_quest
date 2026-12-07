@@ -282,6 +282,11 @@ in.AdministeredDate = normAdm
 
 normDue, dueDateOrNil := parseFlexibleDate(in.NextDueDate)
 in.NextDueDate = normDue
+normalizeHealthRecordWithAgent(&in)
+if in.NextDueDate != normDue {
+normDue, dueDateOrNil = parseFlexibleDate(in.NextDueDate)
+in.NextDueDate = normDue
+}
 
 // Match exact column type in Postgres (DATE uses nil when empty; TEXT NOT NULL uses "")
 var admArg any = in.AdministeredDate

@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
+import '../import/file_bytes_reader.dart';
 import '../../core/widgets/k9_empty_state.dart';
 import 'health_record_pdf_exporter.dart';
 
@@ -43,6 +46,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   bool _saving = false;
   bool _formExpanded = false;
   List<JsonObj> _records = [];
+  JsonObj? _audit;
 
   static const List<String> _categoryOrder = [
     'ofa_clearance',
@@ -60,7 +64,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
   bool get _hasAccess {
     final t = widget.currentTier.toLowerCase().trim();
-    return t == 'beta' || t == 'silver' || t == 'gold';
+    return t == 'beta' || t == 'silver' || t == 'gold' || t == 'lifetime_gold';
   }
 
   String _dogField(dynamic d, String mapKey, String Function(dynamic) getter, [String fallback = '']) {
@@ -157,7 +161,21 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
     setState(() => _loading = true);
     try {
-      final list = await widget.api.fetchHealthRecords(dogId: _selectedDogId);
+      final dog = _selectedDog;
+      final listFuture = widget.api.fetchHealthRecords(dogId: _selectedDogId);
+      final auditFuture = widget.api
+          .fetchHealthAudit(
+            dogId: _selectedDogId,
+            breed: _dogBreedOf(dog),
+            akcNumber: _dogAkcOf(dog),
+            microchipNumber: _dogChipOf(dog),
+          )
+          .then<JsonObj?>((v) => v)
+          .catchError((_) => null);
+
+      final list = await listFuture;
+      final auditRes = await auditFuture;
+
       final deduped = <JsonObj>[];
       final seen = <String>{};
       for (final item in list) {
@@ -170,6 +188,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
       if (mounted) {
         setState(() {
           _records = deduped;
+          _audit = auditRes;
           if (deduped.isNotEmpty) _formExpanded = false;
         });
       }
@@ -221,6 +240,553 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  String _inferMimeFromExtension(String ext) {
+    switch (ext.toLowerCase()) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'image/jpeg';
+    }
+  }
+
+  Future<void> _openHealthAgentScanSheet() async {
+    final dog = _selectedDog;
+    if (dog == null) return;
+
+    final rawTextCtrl = TextEditingController();
+    String? pickedFileName;
+    String? pickedBase64;
+    String pickedMime = '';
+    bool extracting = false;
+    bool savingBatch = false;
+    String? errMsg;
+    JsonObj? extractedResult;
+    List<bool> selectedMask = [];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final recs = (extractedResult?['records'] as List<dynamic>? ?? [])
+                .map((e) => (e as Map).cast<String, dynamic>())
+                .toList();
+            final warnings = (extractedResult?['identity_warnings'] as List<dynamic>? ?? [])
+                .map((e) => e.toString())
+                .toList();
+            final clinic = (extractedResult?['vendor_or_clinic'] ?? '').toString().trim();
+            final detectedDog = (extractedResult?['detected_dog_name'] ?? '').toString().trim();
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                18,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E3A8A).withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.auto_awesome, color: Color(0xFF1E3A8A), size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Health Records Agent • ${_dogNameOf(dog)}',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                              ),
+                              const Text(
+                                'Upload an OFA certificate, multi-item vet invoice, or DNA report',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      onPressed: (extracting || savingBatch)
+                          ? null
+                          : () async {
+                              final files = await FilePicker.pickFiles(
+                                type: FileType.custom,
+                                allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+                              );
+                              if (files.isNotEmpty) {
+                                final f = files.first;
+                                final bytes = await readPlatformFileBytes(f);
+                                if (bytes != null && bytes.isNotEmpty) {
+                                  final ext = f.name.contains('.')
+                                      ? f.name.split('.').last.toLowerCase()
+                                      : 'jpg';
+                                  setSheetState(() {
+                                    pickedFileName = f.name;
+                                    pickedBase64 = base64Encode(bytes);
+                                    pickedMime = _inferMimeFromExtension(ext);
+                                    errMsg = null;
+                                  });
+                                } else {
+                                  setSheetState(() {
+                                    errMsg = 'Could not read bytes from "${f.name}".';
+                                  });
+                                }
+                              }
+                            },
+                      icon: Icon(
+                        pickedFileName != null ? Icons.check_circle : Icons.upload_file,
+                        color: pickedFileName != null ? const Color(0xFF059669) : const Color(0xFF1E3A8A),
+                      ),
+                      label: Text(
+                        pickedFileName != null ? 'Selected: $pickedFileName' : 'Choose Certificate / Vet Invoice (PDF or Photo)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: rawTextCtrl,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Or paste OFA / Embark / Vet summary text (optional)',
+                        hintText: 'e.g. GR-113404F26F-VPI, Rabies 3-Yr 2026-05-10...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    if (errMsg != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(
+                          errMsg!,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C)),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: (extracting || savingBatch)
+                          ? null
+                          : () async {
+                              if ((pickedBase64 == null || pickedBase64!.isEmpty) &&
+                                  rawTextCtrl.text.trim().isEmpty) {
+                                setSheetState(() => errMsg = 'Select a photo/PDF or paste medical text first.');
+                                return;
+                              }
+                              setSheetState(() {
+                                extracting = true;
+                                errMsg = null;
+                              });
+                              try {
+                                final res = await widget.api.extractHealthWithAgent(
+                                  dogId: _selectedDogId,
+                                  callName: _dogNameOf(dog),
+                                  breed: _dogBreedOf(dog),
+                                  registeredName: _dogRegNameOf(dog),
+                                  akcNumber: _dogAkcOf(dog),
+                                  microchipNumber: _dogChipOf(dog),
+                                  rawText: rawTextCtrl.text.trim(),
+                                  imageBase64: pickedBase64 ?? '',
+                                  mimeType: pickedMime,
+                                  sourceSystem: 'health_agent_ocr',
+                                  sourceReference: pickedFileName ?? 'Pasted Medical Text',
+                                );
+                                final items = (res['records'] as List<dynamic>? ?? []);
+                                setSheetState(() {
+                                  extractedResult = res;
+                                  selectedMask = List<bool>.filled(items.length, true);
+                                  extracting = false;
+                                });
+                              } catch (e) {
+                                setSheetState(() {
+                                  extracting = false;
+                                  errMsg = 'Extraction failed: $e';
+                                });
+                              }
+                            },
+                      icon: extracting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.biotech, size: 18),
+                      label: Text(extracting ? 'Analyzing Medical Document...' : 'Analyze with Health Agent'),
+                    ),
+                    if (extractedResult != null) ...[
+                      const Divider(height: 24),
+                      if (warnings.isNotEmpty)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFF59E0B), width: 1.2),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xFFB45309)),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Dog Identity Check Warning',
+                                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(0xFF92400E)),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              ...warnings.map(
+                                (w) => Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    '• $w',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (detectedDog.isNotEmpty || clinic.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            [
+                              if (detectedDog.isNotEmpty) 'Document Dog: $detectedDog',
+                              if (clinic.isNotEmpty) 'Source: $clinic',
+                            ].join('  •  '),
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
+                          ),
+                        ),
+                      if (recs.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            'No individual medical or OFA items were detected on this document.',
+                            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                          ),
+                        )
+                      else ...[
+                        Text(
+                          'Extracted ${recs.length} ${recs.length == 1 ? "Record" : "Records"} — Review & Save:',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        ...List.generate(recs.length, (i) {
+                          final r = recs[i];
+                          final t = (r['title'] ?? 'Health Record').toString();
+                          final resVal = (r['result_or_status'] ?? '').toString();
+                          final cert = (r['cert_number'] ?? '').toString();
+                          final adm = (r['administered_date'] ?? '').toString();
+                          final due = (r['next_due_date'] ?? '').toString();
+                          final subParts = <String>[
+                            if (resVal.isNotEmpty) resVal,
+                            if (cert.isNotEmpty) 'Cert #$cert',
+                            if (adm.isNotEmpty) 'Date: $adm',
+                            if (due.isNotEmpty) 'Due: $due',
+                          ];
+                          return CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: selectedMask[i],
+                            onChanged: (v) => setSheetState(() => selectedMask[i] = v ?? false),
+                            title: Text(t, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                            subtitle: subParts.isEmpty
+                                ? null
+                                : Text(subParts.join(' • '), style: const TextStyle(fontSize: 11.5)),
+                          );
+                        }),
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF065F46)),
+                          onPressed: savingBatch
+                              ? null
+                              : () async {
+                                  final chosen = <JsonObj>[];
+                                  for (int i = 0; i < recs.length; i++) {
+                                    if (selectedMask[i]) chosen.add(recs[i]);
+                                  }
+                                  if (chosen.isEmpty) return;
+                                  setSheetState(() => savingBatch = true);
+                                  try {
+                                    for (final item in chosen) {
+                                      await widget.api.createHealthRecord({
+                                        'dog_id': _selectedDogId,
+                                        'record_type': (item['record_type'] ?? 'ofa_clearance').toString(),
+                                        'title': (item['title'] ?? 'Health Record').toString(),
+                                        'result_or_status': (item['result_or_status'] ?? '').toString(),
+                                        'cert_number': (item['cert_number'] ?? '').toString(),
+                                        'administered_date': (item['administered_date'] ?? '').toString(),
+                                        'next_due_date': (item['next_due_date'] ?? '').toString(),
+                                        'notes': (item['notes'] ?? '').toString(),
+                                        'source_system': 'health_agent_ocr',
+                                        'source_reference': pickedFileName ?? (clinic.isNotEmpty ? clinic : 'Health Agent'),
+                                        'imported_at': DateTime.now().toUtc().toIso8601String(),
+                                      });
+                                    }
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                    await _loadRecords();
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Saved ${chosen.length} health ${chosen.length == 1 ? "record" : "records"} to ${_dogNameOf(dog)}!',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    setSheetState(() {
+                                      savingBatch = false;
+                                      errMsg = 'Failed saving records: $e';
+                                    });
+                                  }
+                                },
+                          icon: savingBatch
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.save_alt, size: 18),
+                          label: Text(savingBatch ? 'Saving to Vault...' : 'Save Selected to Health Vault'),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildAgentAuditCard(dynamic dog) {
+    final audit = _audit;
+    if (audit == null) return const SizedBox.shrink();
+
+    final checklist = (audit['checklist'] as List<dynamic>? ?? [])
+        .map((e) => (e as Map).cast<String, dynamic>())
+        .toList();
+    final dueAlerts = (audit['due_alerts'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    final idWarnings = (audit['identity_warnings'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    final completed = (audit['completed_count'] as num?)?.toInt() ?? 0;
+    final requiredCount = (audit['required_count'] as num?)?.toInt() ?? checklist.length;
+    final chicEligible = audit['chic_eligible'] == true;
+    final chicNum = (audit['chic_number'] ?? '').toString().trim();
+    final breed = _dogBreedOf(dog);
+
+    if (checklist.isEmpty && dueAlerts.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            const Color(0xFF1E3A8A).withValues(alpha: 0.06),
+            const Color(0xFF059669).withValues(alpha: 0.06),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: chicEligible
+              ? const Color(0xFF059669).withValues(alpha: 0.45)
+              : const Color(0xFF1E3A8A).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                chicEligible ? Icons.verified : Icons.fact_check_outlined,
+                size: 20,
+                color: chicEligible ? const Color(0xFF059669) : const Color(0xFF1E3A8A),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  breed.isNotEmpty ? 'Breed CHIC & Compliance Audit ($breed)' : 'CHIC & Health Readiness Audit',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: chicEligible ? const Color(0xFFDCFCE7) : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: chicEligible ? const Color(0xFF86EFAC) : const Color(0xFFCBD5E1),
+                  ),
+                ),
+                child: Text(
+                  chicNum.isNotEmpty
+                      ? 'CHIC #$chicNum'
+                      : (chicEligible ? 'CHIC Complete ($completed/$requiredCount)' : '$completed / $requiredCount CHIC Met'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    color: chicEligible ? const Color(0xFF166534) : const Color(0xFF1E3A8A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (checklist.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: checklist.map((item) {
+                final name = (item['name'] ?? '').toString();
+                final status = (item['status'] ?? 'missing').toString();
+                final isMet = status == 'met';
+                final isSoon = status == 'expiring_soon';
+                final isExpired = status == 'expired';
+
+                Color bg = Colors.white;
+                Color border = const Color(0xFFCBD5E1);
+                Color fg = const Color(0xFF475569);
+                IconData ic = Icons.add_circle_outline;
+
+                if (isMet) {
+                  bg = const Color(0xFFECFDF5);
+                  border = const Color(0xFF6EE7B7);
+                  fg = const Color(0xFF065F46);
+                  ic = Icons.check_circle;
+                } else if (isSoon) {
+                  bg = const Color(0xFFFFFBEB);
+                  border = const Color(0xFFFCD34D);
+                  fg = const Color(0xFF92400E);
+                  ic = Icons.schedule;
+                } else if (isExpired) {
+                  bg = const Color(0xFFFEF2F2);
+                  border = const Color(0xFFFCA5A5);
+                  fg = const Color(0xFFB91C1C);
+                  ic = Icons.error_outline;
+                }
+
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: isMet
+                      ? null
+                      : () {
+                          setState(() {
+                            _recordType = name.toLowerCase().contains('dna') ? 'dna_panel' : 'ofa_clearance';
+                            _titleCtrl.text = name;
+                            _formExpanded = true;
+                          });
+                        },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(ic, size: 14, color: fg),
+                        const SizedBox(width: 5),
+                        Text(
+                          name,
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: fg),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+          if (dueAlerts.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: dueAlerts
+                    .map(
+                      (a) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 1.5),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.notifications_active_outlined, size: 14, color: Color(0xFFB45309)),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                a,
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ],
+          if (idWarnings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...idWarnings.map(
+              (w) => Text(
+                'Note: $w',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   String _categoryCardTitle(String t) {
@@ -395,6 +961,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
       if (dogDob.isNotEmpty) 'DOB: ${_formatReadableDate(dogDob)}',
     ];
 
+    final now = DateTime.now();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -484,6 +1052,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
             final adminFmt = _formatReadableDate(adminRaw);
             final dueFmt = _formatReadableDate(dueRaw);
+            final dueDt = dueRaw.isNotEmpty
+                ? DateTime.tryParse(dueRaw.length >= 10 ? dueRaw.substring(0, 10) : dueRaw)
+                : null;
+            final isExpired = dueDt != null && dueDt.isBefore(now);
+            final isDueSoon = dueDt != null && !isExpired && dueDt.isBefore(now.add(const Duration(days: 45)));
+
             final fallbackRecDate = adminFmt.isNotEmpty
                 ? adminFmt
                 : _formatImportedStamp((rec['created_at'] ?? '').toString());
@@ -561,16 +1135,26 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFFFFBEB),
+                                      color: isExpired
+                                          ? const Color(0xFFFEF2F2)
+                                          : (isDueSoon ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC)),
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: const Color(0xFFFDE68A)),
+                                      border: Border.all(
+                                        color: isExpired
+                                            ? const Color(0xFFFCA5A5)
+                                            : (isDueSoon ? const Color(0xFFFDE68A) : const Color(0xFFCBD5E1)),
+                                      ),
                                     ),
                                     child: Text(
-                                      'Expires / Due: $dueFmt',
-                                      style: const TextStyle(
+                                      isExpired
+                                          ? 'EXPIRED: $dueFmt'
+                                          : (isDueSoon ? 'DUE SOON: $dueFmt' : 'Valid Thru: $dueFmt'),
+                                      style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
-                                        color: Color(0xFF92400E),
+                                        color: isExpired
+                                            ? const Color(0xFFB91C1C)
+                                            : (isDueSoon ? const Color(0xFF92400E) : const Color(0xFF334155)),
                                       ),
                                     ),
                                   ),
@@ -785,6 +1369,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
               )
             else ...[
+              if (!_loading) _buildAgentAuditCard(dog),
+
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -802,17 +1388,36 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                       _filterChip('vet_exam', 'Vet Exams'),
                     ],
                   ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    ),
-                    onPressed: () => setState(() => _formExpanded = !_formExpanded),
-                    icon: Icon(_formExpanded ? Icons.expand_less : Icons.add, size: 16),
-                    label: Text(
-                      _formExpanded ? 'Hide Manual Entry' : 'Add Manual Record',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          backgroundColor: const Color(0xFF1E3A8A),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: _openHealthAgentScanSheet,
+                        icon: const Icon(Icons.auto_awesome, size: 15),
+                        label: const Text(
+                          'AI Scan Vet / OFA',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: () => setState(() => _formExpanded = !_formExpanded),
+                        icon: Icon(_formExpanded ? Icons.expand_less : Icons.add, size: 16),
+                        label: Text(
+                          _formExpanded ? 'Hide Manual' : 'Add Manual',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1011,7 +1616,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                   compact: true,
                   type: K9EmptyIllustrationType.health,
                   title: 'No Health or OFA Records Yet',
-                  subtitle: 'Tap + in the bottom-right corner to scan/upload a certificate or tap "Add Manual Record" above.',
+                  subtitle: 'Tap "AI Scan Vet / OFA" above to extract a certificate/invoice or tap "Add Manual" to log one.',
                 )
               else
                 ...grouped.entries.map((entry) => _buildGroupedCategoryCard(entry.key, entry.value, dog)),

@@ -110,4 +110,61 @@ class TitleQuestApi {
       throw Exception(errorMsg ?? 'DELETE $path failed (${res.statusCode})');
     }
   }
+
+  Future<JsonObj> fetchHealthAudit({
+    required String dogId,
+    String breed = '',
+    String akcNumber = '',
+    String microchipNumber = '',
+  }) async {
+    final uri = Uri.parse('$baseUrl/health-records/audit').replace(
+      queryParameters: {
+        'dog_id': dogId,
+        if (breed.trim().isNotEmpty) 'breed': breed.trim(),
+        if (akcNumber.trim().isNotEmpty) 'akc_number': akcNumber.trim(),
+        if (microchipNumber.trim().isNotEmpty) 'microchip_number': microchipNumber.trim(),
+      },
+    );
+    final res = await http.get(uri, headers: headers);
+    if (res.statusCode != 200) {
+      throw Exception('Health audit failed (${res.statusCode})');
+    }
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
+  Future<JsonObj> extractHealthWithAgent({
+    required String dogId,
+    String callName = '',
+    String breed = '',
+    String registeredName = '',
+    String akcNumber = '',
+    String microchipNumber = '',
+    String rawText = '',
+    String imageBase64 = '',
+    String mimeType = '',
+    String sourceSystem = 'health_agent_ocr',
+    String sourceReference = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/health-records/agent/extract'),
+      headers: headers,
+      body: jsonEncode({
+        'dog_id': dogId,
+        'call_name': callName,
+        'breed': breed,
+        'registered_name': registeredName,
+        'akc_number': akcNumber,
+        'microchip_number': microchipNumber,
+        'raw_text': rawText,
+        'image_base64': imageBase64,
+        'mime_type': mimeType,
+        'source_system': sourceSystem,
+        'source_reference': sourceReference,
+      }),
+    );
+    if (res.statusCode != 200) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Medical extraction failed (${res.statusCode})');
+    }
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
 }
