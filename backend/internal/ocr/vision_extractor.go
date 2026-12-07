@@ -13,7 +13,7 @@ import (
 )
 
 type ExtractedHealthItem struct {
-Category       string `json:"category"`
+Category       string `json:"category"` // ofa_clearance, dna_panel, vaccine, vet_exam, license
 Title          string `json:"title"`
 ResultValue    string `json:"result_value"`
 RegistryNumber string `json:"registry_number"`
@@ -24,14 +24,25 @@ Notes          string `json:"notes"`
 }
 
 type ExtractedAssessment struct {
-EventName      string `json:"event_name"`
-EventDate      string `json:"event_date"`
-ClassName      string `json:"class_name"`
-Score          string `json:"score"`
-HeightMeasured string `json:"height_measured"`
-EvaluatorName  string `json:"evaluator_name"`
-Outcome        string `json:"outcome"`
-Notes          string `json:"notes"`
+Sport            string            `json:"sport"`
+EventName        string            `json:"event_name"`
+HostClubOrEvent  string            `json:"host_club_or_event"`
+EventDate        string            `json:"event_date"`
+EntryNumber      string            `json:"entry_number"`
+ClassOrTitle     string            `json:"class_or_title"`
+TitleCode        string            `json:"title_code"`
+ClassName        string            `json:"class_name"`
+Score            string            `json:"score"`
+MaxPossibleScore string            `json:"max_possible_score"`
+IsSubtotal       bool              `json:"is_subtotal"`
+ScoreBreakdown   map[string]string `json:"score_breakdown,omitempty"`
+HeightMeasured   string            `json:"height_measured"`
+WeightMeasured   string            `json:"weight_measured"`
+EvaluatorName    string            `json:"evaluator_name"`
+Outcome          string            `json:"outcome"`
+CircledTraits    []string          `json:"circled_traits,omitempty"`
+EvaluatorComment string            `json:"evaluator_comment"`
+Notes            string            `json:"notes"`
 }
 
 type ExtractedSupplyItem struct {
@@ -42,7 +53,7 @@ Amount      string `json:"amount"`
 }
 
 type ExtractedDocument struct {
-DocumentKind     string                `json:"document_kind"`
+DocumentKind     string                `json:"document_kind"` // dog_record, health_clearance, assessment_or_title, kennel_supply
 SourceSystem     string                `json:"source_system"`
 SourceReference  string                `json:"source_reference"`
 ImportedAt       string                `json:"imported_at"`
@@ -55,6 +66,8 @@ Color            string                `json:"color"`
 Sex              string                `json:"sex"`
 IsAltered        bool                  `json:"is_altered"`
 DateOfBirth      string                `json:"date_of_birth"`
+Height           string                `json:"height"`
+Weight           string                `json:"weight"`
 AKCNumber        string                `json:"akc_number"`
 MicrochipNumber  string                `json:"microchip_number"`
 DNAProfileNumber string                `json:"dna_profile_number"`
@@ -84,23 +97,20 @@ sys = "ocr_text"
 }
 ref := strings.TrimSpace(sourceReference)
 
+cleanB64 := strings.TrimSpace(imageBase64)
+if idx := strings.Index(cleanB64, ","); idx != -1 && strings.Contains(cleanB64[:idx], "base64") {
+cleanB64 = cleanB64[idx+1:]
+}
+
 apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
-if strings.TrimSpace(imageBase64) != "" && apiKey != "" {
+if cleanB64 != "" && apiKey != "" {
 mime := strings.TrimSpace(mimeType)
 if mime == "" {
 mime = "image/jpeg"
 }
-doc, err := callGeminiVisionExtractor(ctx, apiKey, rawText, imageBase64, mime, sys, ref, nowUTC)
+doc, err := callGeminiVisionExtractor(ctx, apiKey, rawText, cleanB64, mime, sys, ref, nowUTC)
 if err == nil {
-if doc.Owners == nil {
-doc.Owners = []string{}
-}
-if doc.HealthRecords == nil {
-doc.HealthRecords = []ExtractedHealthItem{}
-}
-if doc.SupplyItems == nil {
-doc.SupplyItems = []ExtractedSupplyItem{}
-}
+normalizeExtractedDocument(&doc)
 doc.SourceSystem = sys
 doc.SourceReference = ref
 doc.ImportedAt = nowUTC
@@ -112,10 +122,94 @@ return fallback, "Vision extraction fallback used: " + err.Error(), nil
 
 doc := buildFallbackFromText(rawText, sys, ref, nowUTC)
 warning := ""
-if strings.TrimSpace(imageBase64) != "" && apiKey == "" {
+if cleanB64 != "" && apiKey == "" {
 warning = "GEMINI_API_KEY is not configured on backend; used text fallback."
 }
 return doc, warning, nil
+}
+
+func normalizeExtractedDocument(doc *ExtractedDocument) {
+if doc.Owners == nil {
+doc.Owners = []string{}
+}
+if doc.HealthRecords == nil {
+doc.HealthRecords = []ExtractedHealthItem{}
+}
+if doc.SupplyItems == nil {
+doc.SupplyItems = []ExtractedSupplyItem{}
+}
+if doc.Assessment != nil {
+a := doc.Assessment
+if strings.TrimSpace(a.ClassOrTitle) == "" {
+switch {
+case strings.TrimSpace(a.ClassName) != "" && strings.TrimSpace(a.TitleCode) != "":
+a.ClassOrTitle = strings.TrimSpace(a.TitleCode) + " - " + strings.TrimSpace(a.ClassName)
+case strings.TrimSpace(a.ClassName) != "":
+a.ClassOrTitle = strings.TrimSpace(a.ClassName)
+case strings.TrimSpace(a.TitleCode) != "":
+a.ClassOrTitle = strings.TrimSpace(a.TitleCode)
+}
+}
+if strings.TrimSpace(a.ClassName) == "" {
+a.ClassName = a.ClassOrTitle
+}
+if strings.TrimSpace(a.EventName) == "" && strings.TrimSpace(a.HostClubOrEvent) != "" {
+a.EventName = a.HostClubOrEvent
+}
+if strings.TrimSpace(doc.Height) == "" && strings.TrimSpace(a.HeightMeasured) != "" {
+doc.Height = a.HeightMeasured
+}
+if strings.TrimSpace(doc.Weight) == "" && strings.TrimSpace(a.WeightMeasured) != "" {
+doc.Weight = a.WeightMeasured
+}
+
+// Build a rich, structured summary note so zero scorecard details are lost
+var noteParts []string
+if strings.TrimSpace(a.EntryNumber) != "" {
+noteParts = append(noteParts, "Entry No. "+strings.TrimSpace(a.EntryNumber))
+}
+if strings.TrimSpace(a.HeightMeasured) != "" {
+noteParts = append(noteParts, "Height: "+strings.TrimSpace(a.HeightMeasured))
+}
+if strings.TrimSpace(a.WeightMeasured) != "" {
+noteParts = append(noteParts, "Weight: "+strings.TrimSpace(a.WeightMeasured))
+}
+if len(a.ScoreBreakdown) > 0 {
+var cats []string
+order := []string{"General Appearance", "Head", "Neck, Topline", "Body", "Forequarters", "Hindquarters", "Coat", "Gait", "Temperament"}
+seen := map[string]bool{}
+for _, k := range order {
+if v, ok := a.ScoreBreakdown[k]; ok && strings.TrimSpace(v) != "" {
+cats = append(cats, fmt.Sprintf("%s: %s", k, strings.TrimSpace(v)))
+seen[k] = true
+}
+}
+for k, v := range a.ScoreBreakdown {
+if !seen[k] && strings.TrimSpace(v) != "" {
+cats = append(cats, fmt.Sprintf("%s: %s", k, strings.TrimSpace(v)))
+}
+}
+if len(cats) > 0 {
+noteParts = append(noteParts, "Category Scores ("+strings.Join(cats, ", ")+")")
+}
+}
+if strings.TrimSpace(a.EvaluatorComment) != "" {
+noteParts = append(noteParts, "Evaluator Notes: \""+strings.TrimSpace(a.EvaluatorComment)+"\"")
+}
+if len(a.CircledTraits) > 0 {
+noteParts = append(noteParts, "Marked Descriptors: "+strings.Join(a.CircledTraits, "; "))
+}
+if strings.TrimSpace(a.Notes) != "" && !strings.Contains(strings.Join(noteParts, " | "), strings.TrimSpace(a.Notes)) {
+noteParts = append(noteParts, strings.TrimSpace(a.Notes))
+}
+richNote := strings.Join(noteParts, " | ")
+if richNote != "" {
+a.Notes = richNote
+if strings.TrimSpace(doc.Notes) == "" || len(doc.Notes) < 12 {
+doc.Notes = richNote
+}
+}
+}
 }
 
 func buildFallbackFromText(rawText, sys, ref, nowUTC string) ExtractedDocument {
@@ -133,7 +227,6 @@ SourceSystem:    sys,
 SourceReference: ref,
 ImportedAt:      nowUTC,
 ExtractedText:   strings.TrimSpace(rawText),
-CallNameHint:    strings.TrimSpace(parsed.CallNameHint),
 RegisteredName:  strings.TrimSpace(parsed.RegisteredName),
 Breed:           strings.TrimSpace(parsed.Breed),
 Sex:             strings.TrimSpace(parsed.Sex),
@@ -146,51 +239,43 @@ Notes:           strings.TrimSpace(rawText),
 }
 
 func callGeminiVisionExtractor(ctx context.Context, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
-preferred := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
-if preferred == "" || strings.HasPrefix(preferred, "gemini-2.5") || strings.HasPrefix(preferred, "gemini-2.0") || strings.HasPrefix(preferred, "gemini-1.5") {
-preferred = strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
+model := strings.TrimSpace(os.Getenv("GEMINI_VISION_MODEL"))
+if model == "" {
+model = "gemini-2.5-flash"
 }
-candidates := []string{}
-for _, m := range []string{preferred, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"} {
-if m != "" {
-exists := false
-for _, seen := range candidates {
-if seen == m {
-exists = true
-break
-}
-}
-if !exists {
-candidates = append(candidates, m)
-}
-}
-}
-
-var lastErr error
-for _, model := range candidates {
-doc, err := callGeminiVisionSingleModel(ctx, model, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC)
-if err == nil {
-return doc, nil
-}
-lastErr = err
-errLower := strings.ToLower(err.Error())
-if !strings.Contains(errLower, "status 404") && !strings.Contains(errLower, "status 403") && !strings.Contains(errLower, "status 400") && !strings.Contains(errLower, "not found") {
-break
-}
-}
-return ExtractedDocument{}, lastErr
-}
-
-func callGeminiVisionSingleModel(ctx context.Context, model, apiKey, rawText, imageBase64, mimeType, sys, ref, nowUTC string) (ExtractedDocument, error) {
 endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
 
-prompt := `You are a precision data extractor for a dog sports, pedigree, health clearance, and kennel management app (Title Quest).
-The uploaded image may be rotated sideways or upside down, and may contain typed text, stamps, handwritten notes, or checkboxes.
-Read all visible text and fields accurately. Do NOT invent or guess missing values; leave unknown strings empty ("").
-Return ONLY a single valid JSON object with these exact keys:
+prompt := `You are a precision document & scorecard extractor for a dog sports, conformation, health clearance, and pedigree app (Title Quest).
+
+CRITICAL ORIENTATION & HANDWRITING INSTRUCTIONS:
+1. Mentally rotate sideways (90°/270°) or upside-down (180°) photos upright BEFORE reading. Read every corner, margin, ribbon, header, table, circled option, underlined word, and handwritten margin comment.
+2. SEX & ALTERED CODES ON SCORE SHEETS: Many score sheets print "M  Mn  F  Fs". Look closely at which one is CIRCLED:
+   - "M" circled -> sex: "M", is_altered: false
+   - "Mn" circled (Male Neutered) -> sex: "M", is_altered: true
+   - "F" circled -> sex: "F", is_altered: false
+   - "Fs" circled (Female Spayed) -> sex: "F", is_altered: true
+3. ENTRY NUMBER vs CLASS/TITLE:
+   - "No. C1" (or "No. 12") at the top/left of an evaluator score sheet is the dog's catalog/entry number ("entry_number": "C1") — be careful not to misread handwritten digit "1" as letter "L" ("CL").
+   - NEVER leave "class_or_title" empty on a score sheet or certificate! For a "CCA EVALUATOR SCORE SHEET" (Golden Retriever Club of America Certificate of Conformation Assessment), set:
+     * "sport": "Conformation"
+     * "title_code": "CCA"
+     * "class_or_title": "CCA - Conformation Assessment" (append entry number e.g. "CCA Assessment (Entry C1)" if no other class name is shown)
+     * "breed": "Golden Retriever" (CCA is GRCA's Golden Retriever assessment; also check any visible ribbons or headers).
+4. SCORES & SUBTOTALS:
+   - Read every individual category score (e.g. General Appearance: "9", Head: "8.5", Neck, Topline: "9", Body: "8.5", Forequarters: "9") into "score_breakdown".
+   - If the bottom line says "Sub Total" (e.g. "44" on page 1 of a 2-page 100-point sheet), set "is_subtotal": true and format "score" clearly as "44 / 50 (Page 1 Subtotal; 100 Max)" so the user knows it is a page subtotal, not 44/100. If it is a final total, format e.g. "88 / 100" or the exact points/score.
+5. HANDWRITTEN COMMENTS & CIRCLED/UNDERLINED DESCRIPTORS:
+   - Transcribe ALL handwritten evaluator comments verbatim into "evaluator_comment" (for example, vertical writing between sections like: HAS 7WK OLD BABIES SO A BIT "SOFT" / OUT OF CONDITION).
+   - List every underlined or circled anatomical descriptor term in "circled_traits" (e.g. "Muzzle: Good breadth, depth, length", "Expression: Kindly", "Eyes: Dark", "Pigment: Very good", "Ears: Good, Well set", "Bite: Scissors", "Neck: Good", "Topline: Strong, Back: Level", "Croup: Correct", "Tailset: Good", "Tail: Good, Well Muscled", "Forechest: Good", "Chest: Correct", "Ribs: Good, Deep", "Loin: Strong, Short", "Scapula: Good, Well laid back", "Humerus: Good, Well angled", "Elbows: Correct", "Legs: Straight", "Pasterns: Good", "Feet: Good").
+6. DATES & FRACTIONS:
+   - Convert handwritten dates like "1-22-16" -> "2016-01-22" and "2-21-13" -> "2013-02-21".
+   - Read handwritten mixed-fraction heights carefully, e.g., "20 1/8" -> "20 1/8 in".
+
+Do NOT invent values that are not on the image; use "" for genuinely absent strings.
+Return ONLY a single valid JSON object matching this exact structure:
 {
   "document_kind": "dog_record | health_clearance | assessment_or_title | kennel_supply",
-  "extracted_text": "full readable summary/transcription of key lines",
+  "extracted_text": "complete transcription of all printed headers + handwritten entries",
   "call_name": "",
   "call_name_hint": "",
   "registered_name": "",
@@ -198,7 +283,9 @@ Return ONLY a single valid JSON object with these exact keys:
   "color": "",
   "sex": "M or F or empty",
   "is_altered": false,
-  "date_of_birth": "YYYY-MM-DD if found",
+  "date_of_birth": "YYYY-MM-DD or empty",
+  "height": "",
+  "weight": "",
   "akc_number": "",
   "microchip_number": "",
   "dna_profile_number": "",
@@ -216,31 +303,35 @@ Return ONLY a single valid JSON object with these exact keys:
       "title": "",
       "result_value": "",
       "registry_number": "",
-      "recorded_date": "YYYY-MM-DD or empty",
-      "expires_date": "YYYY-MM-DD or empty",
+      "recorded_date": "",
+      "expires_date": "",
       "provider_name": "",
       "notes": ""
     }
   ],
   "assessment": {
+    "sport": "Conformation | Agility | Rally | Obedience | Scent Work | Fast CAT | Barn Hunt | Field",
     "event_name": "",
+    "host_club_or_event": "",
     "event_date": "YYYY-MM-DD or empty",
+    "entry_number": "",
+    "class_or_title": "",
+    "title_code": "",
     "class_name": "",
     "score": "",
+    "max_possible_score": "",
+    "is_subtotal": false,
+    "score_breakdown": {},
     "height_measured": "",
+    "weight_measured": "",
     "evaluator_name": "",
     "outcome": "",
+    "circled_traits": [],
+    "evaluator_comment": "",
     "notes": ""
   },
-  "supply_items": [
-    {
-      "description": "",
-      "quantity": "",
-      "unit_price": "",
-      "amount": ""
-    }
-  ],
-  "notes": "any important extra details, handwritten notes, or unmapped info"
+  "supply_items": [],
+  "notes": ""
 }`
 
 if strings.TrimSpace(rawText) != "" {
@@ -272,7 +363,7 @@ if err != nil {
 return ExtractedDocument{}, err
 }
 
-reqCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+reqCtx, cancel := context.WithTimeout(ctx, 55*time.Second)
 defer cancel()
 
 req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(payloadBytes))

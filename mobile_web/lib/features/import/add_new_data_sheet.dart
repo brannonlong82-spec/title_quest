@@ -197,6 +197,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     super.initState();
     if (widget.dogs.isNotEmpty) {
       _selectedDogId = widget.dogs.first.id;
+      _applySelectedDogAsNameSourceOfTruth();
     }
     _colorCtrls.add(TextEditingController());
     _registryCtrls.add(TextEditingController());
@@ -245,6 +246,15 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _applySelectedDogAsNameSourceOfTruth() {
+    if (_isNewDog || widget.dogs.isEmpty) return;
+    final matches = widget.dogs.where((d) => d.id == _selectedDogId).toList();
+    final dog = matches.isNotEmpty ? matches.first : widget.dogs.first;
+    _selectedDogId = dog.id;
+    _callNameCtrl.text = dog.callName.trim();
+    _regNameCtrl.text = dog.registeredName.trim();
   }
 
   void _fillIfNotEmpty(TextEditingController ctrl, dynamic rawVal) {
@@ -336,8 +346,14 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           _selectedCategories.add('titles');
         }
 
-        _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint']);
-        _fillIfNotEmpty(_regNameCtrl, parsed['registered_name']);
+        final bool lockSelectedDogNames =
+            !_isNewDog && _selectedDogId != null && _selectedDogId!.isNotEmpty;
+        if (lockSelectedDogNames) {
+          _applySelectedDogAsNameSourceOfTruth();
+        } else {
+          _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint']);
+          _fillIfNotEmpty(_regNameCtrl, parsed['registered_name']);
+        }
         if (!_isNewDog && widget.dogs.isNotEmpty) {
           final extCall = (_callNameCtrl.text).trim().toLowerCase();
           final extReg = (_regNameCtrl.text).trim().toLowerCase();
@@ -605,46 +621,23 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
             effectiveDogId = widget.dogs.first.id;
           }
         } else {
-          final existingDog = matchList.first;
-          final incomingCall = (payload['call_name'] ?? '').toString().trim();
-          final incomingReg = (payload['registered_name'] ?? '').toString().trim();
-          final candidateName = incomingCall.isNotEmpty ? incomingCall : incomingReg;
-          final sameDog = candidateName.isEmpty ||
-              candidateName.toLowerCase() == existingDog.callName.trim().toLowerCase() ||
-              candidateName.toLowerCase() == existingDog.registeredName.trim().toLowerCase() ||
-              _matchesExistingDogName(candidateName);
+          final targetDogObj = matchList.first;
+          effectiveDogId = targetDogObj.id;
+          payload['call_name'] = targetDogObj.callName.trim();
+          payload['registered_name'] = targetDogObj.registeredName.trim();
 
-          DogProfile targetDogObj = existingDog;
-          if (candidateName.isNotEmpty &&
-              candidateName.toLowerCase() != existingDog.callName.trim().toLowerCase() &&
-              candidateName.toLowerCase() != existingDog.registeredName.trim().toLowerCase()) {
-            for (final d in widget.dogs) {
-              final cLow = candidateName.toLowerCase();
-              if (d.callName.trim().toLowerCase() == cLow || d.registeredName.trim().toLowerCase() == cLow) {
-                targetDogObj = d;
-                effectiveDogId = d.id;
-                break;
-              }
-            }
-          }
-
-          if (!sameDog) {
-            final shouldCreate = await _confirmCreateNewDogPrompt(candidateName);
-            if (!shouldCreate) return;
-            createNewDog = true;
-            effectiveDogId = null;
-          } else {
-            payload = await applyImportWithConflictCheck(
-              context: context,
-              dogName: targetDogObj.callName,
-              existingDog: targetDogObj.toJson(),
-              incomingFields: payload,
-              existingSource: 'Current Profile',
-              incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
-            );
-            payload['health_entries'] = healthMaps;
-            payload['title_entries'] = titleMaps;
-          }
+          payload = await applyImportWithConflictCheck(
+            context: context,
+            dogName: targetDogObj.callName,
+            existingDog: targetDogObj.toJson(),
+            incomingFields: payload,
+            existingSource: 'Current Profile',
+            incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
+          );
+          payload['call_name'] = targetDogObj.callName.trim();
+          payload['registered_name'] = targetDogObj.registeredName.trim();
+          payload['health_entries'] = healthMaps;
+          payload['title_entries'] = titleMaps;
         }
       }
 
@@ -1056,15 +1049,16 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                             child: Text('${d.callName} (${d.breed})'),
                           ))
                       .toList(),
-                  onChanged: (val) => setState(() => _selectedDogId = val),
+                  onChanged: (val) => setState(() { _selectedDogId = val; _applySelectedDogAsNameSourceOfTruth(); }),
                 ),
               const SizedBox(height: 6),
               InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: () => setState(() {
                   _isNewDog = !_isNewDog;
-                  if (!_isNewDog && _selectedDogId == null && widget.dogs.isNotEmpty) {
-                    _selectedDogId = widget.dogs.first.id;
+                  if (!_isNewDog && widget.dogs.isNotEmpty) {
+                    _selectedDogId ??= widget.dogs.first.id;
+                    _applySelectedDogAsNameSourceOfTruth();
                   }
                 }),
                 child: Row(
@@ -1074,8 +1068,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                       visualDensity: VisualDensity.compact,
                       onChanged: (val) => setState(() {
                         _isNewDog = val ?? false;
-                        if (!_isNewDog && _selectedDogId == null && widget.dogs.isNotEmpty) {
-                          _selectedDogId = widget.dogs.first.id;
+                        if (!_isNewDog && widget.dogs.isNotEmpty) {
+                          _selectedDogId ??= widget.dogs.first.id;
+                          _applySelectedDogAsNameSourceOfTruth();
                         }
                       }),
                     ),
