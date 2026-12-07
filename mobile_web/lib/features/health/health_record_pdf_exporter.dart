@@ -271,28 +271,27 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                 cellStyle: const pw.TextStyle(fontSize: 8.5),
                 cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                 columnWidths: {
-                  0: const pw.FlexColumnWidth(2.0),
-                  1: const pw.FlexColumnWidth(1.3),
-                  2: const pw.FlexColumnWidth(1.8),
-                  3: const pw.FlexColumnWidth(1.3),
-                  4: const pw.FlexColumnWidth(2.8),
+                  0: const pw.FlexColumnWidth(1.9),
+                  1: const pw.FlexColumnWidth(1.2),
+                  2: const pw.FlexColumnWidth(1.7),
+                  3: const pw.FlexColumnWidth(1.2),
+                  4: const pw.FlexColumnWidth(1.2),
+                  5: const pw.FlexColumnWidth(2.5),
                 },
-                headers: const ['Test / Vaccine', 'Result / Status', 'OFA / Cert #', 'Next Due', 'Notes & Provenance'],
+                headers: const ['Test / Vaccine', 'Result / Status', 'OFA / Cert #', 'Exam Date', 'Next Due', 'Notes & Provenance'],
                 data: grouped[catKey]!.map((rec) {
                   final title = _safePdfText((rec['title'] ?? '').toString());
                   final result = _safePdfText((rec['result_or_status'] ?? '').toString());
                   final cert = _safePdfText((rec['cert_number'] ?? '').toString());
                   final adminDate = _safePdfText((rec['administered_date'] ?? '').toString());
                   final dueDate = _safePdfText((rec['next_due_date'] ?? '').toString());
-                  final dueCell = dueDate.isNotEmpty
-                      ? dueDate
-                      : (adminDate.isNotEmpty ? 'Exam: $adminDate' : 'N/A');
                   final notesCell = _formatCleanNotesForPdf(rec);
                   return [
                     title.isEmpty ? 'Health Record' : title,
                     result.isEmpty ? 'N/A' : result,
                     cert.isEmpty ? 'N/A' : cert,
-                    dueCell,
+                    adminDate.isEmpty ? 'N/A' : adminDate,
+                    dueDate.isEmpty ? 'N/A' : dueDate,
                     notesCell,
                   ];
                 }).toList(),

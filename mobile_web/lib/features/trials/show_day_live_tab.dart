@@ -25,12 +25,22 @@ class ShowDayLiveTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rosterNames = dogs.map((d) => d.callName.toString().toLowerCase().trim()).toSet();
-    final activeRuns = rosterNames.isEmpty
+    final rosterIds = dogs
+        .map((d) => (d.id ?? '').toString().trim().toLowerCase())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final rosterNames = dogs
+        .map((d) => (d.callName ?? '').toString().trim().toLowerCase())
+        .where((n) => n.isNotEmpty)
+        .toSet();
+    final activeRuns = (rosterIds.isEmpty && rosterNames.isEmpty)
         ? const <JsonObj>[]
         : runs.where((r) {
-            final name = (r['dog_name'] ?? '').toString().toLowerCase().trim();
-            return rosterNames.contains(name);
+            final rDogId = (r['dog_id'] ?? '').toString().trim().toLowerCase();
+            final rDogName = (r['dog_name'] ?? '').toString().trim().toLowerCase();
+            final idMatch = rDogId.isNotEmpty && rosterIds.contains(rDogId);
+            final nameMatch = rDogName.isNotEmpty && rosterNames.contains(rDogName);
+            return idMatch || nameMatch;
           }).toList();
 
     if (activeRuns.isEmpty) {
