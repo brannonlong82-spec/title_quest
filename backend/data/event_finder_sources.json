@@ -1,0 +1,218 @@
+[
+  {
+    "id": "seed-site-1",
+    "domain": "showdogcentral.com",
+    "start_url": "https://showdogcentral.com/events/2026751918-natural-state-golden-retriever-club",
+    "label": "showdogcentral.com",
+    "sports_hint": [
+      "conformation",
+      "agility",
+      "rally",
+      "obedience",
+      "scent_work",
+      "fast_cat"
+    ],
+    "state_hint": "AR",
+    "regions_hint": [
+      "northeast",
+      "mid_atlantic_southeast",
+      "south_central",
+      "midwest",
+      "west"
+    ],
+    "added_by_user": true,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.9,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-2",
+    "domain": "webapps.akc.org",
+    "start_url": "https://webapps.akc.org/event-search/",
+    "label": "AKC Event Search",
+    "sports_hint": [
+      "conformation",
+      "agility",
+      "rally",
+      "obedience",
+      "scent_work",
+      "fast_cat"
+    ],
+    "regions_hint": [
+      "northeast",
+      "mid_atlantic_southeast",
+      "south_central",
+      "midwest",
+      "west"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.38,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-3",
+    "domain": "perfdog.com",
+    "start_url": "https://app.perfdog.com/events",
+    "label": "PerfDog Trials",
+    "sports_hint": [
+      "agility",
+      "rally",
+      "obedience",
+      "scent_work",
+      "fast_cat"
+    ],
+    "regions_hint": [
+      "northeast",
+      "mid_atlantic_southeast",
+      "south_central",
+      "midwest",
+      "west"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.32,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-4",
+    "domain": "secreterrier.com",
+    "start_url": "https://secreterrier.com/events",
+    "label": "Secreterrier Scent Work \u0026 Trials",
+    "sports_hint": [
+      "scent_work",
+      "agility",
+      "obedience",
+      "rally"
+    ],
+    "regions_hint": [
+      "northeast",
+      "mid_atlantic_southeast",
+      "south_central",
+      "midwest",
+      "west"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.3,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-5",
+    "domain": "infodog.com",
+    "start_url": "https://www.infodog.com/show/state_shows.htm",
+    "label": "InfoDog / MB-F",
+    "sports_hint": [
+      "conformation",
+      "obedience",
+      "rally"
+    ],
+    "regions_hint": [
+      "midwest",
+      "mid_atlantic_southeast",
+      "northeast"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.26,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-6",
+    "domain": "onofrio.com",
+    "start_url": "https://www.onofrio.com/execpgm/fndindex",
+    "label": "Jack Onofrio Dog Shows",
+    "sports_hint": [
+      "conformation",
+      "obedience",
+      "rally"
+    ],
+    "regions_hint": [
+      "south_central",
+      "midwest"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.26,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-7",
+    "domain": "foytrentdogshows.com",
+    "start_url": "https://www.foytrentdogshows.com/",
+    "label": "Foy Trent Dog Shows",
+    "sports_hint": [
+      "conformation",
+      "obedience",
+      "rally"
+    ],
+    "regions_hint": [
+      "midwest",
+      "south_central"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.22,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  },
+  {
+    "id": "seed-site-8",
+    "domain": "barayevents.com",
+    "start_url": "https://barayevents.com/entered-shows",
+    "label": "BaRay Events",
+    "sports_hint": [
+      "conformation",
+      "obedience",
+      "rally"
+    ],
+    "regions_hint": [
+      "west",
+      "south_central",
+      "midwest"
+    ],
+    "added_by_user": false,
+    "events_found": 0,
+    "unique_wins": 0,
+    "dup_hits": 0,
+    "user_picks": 0,
+    "trust_score": 1.2,
+    "last_status": "ready",
+    "last_searched": "0001-01-01T00:00:00Z",
+    "created_at": "2026-12-07T11:32:03.57976-05:00"
+  }
+]

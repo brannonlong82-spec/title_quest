@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import '../../core/widgets/k9_empty_state.dart';
 
 class PuppyBuyerCrmSheet extends StatefulWidget {
   final TitleQuestApi api;
   final String kennelName;
+  final VoidCallback? onChanged;
 
   const PuppyBuyerCrmSheet({
     super.key,
     required this.api,
     required this.kennelName,
+    this.onChanged,
   });
 
   @override
@@ -38,7 +41,8 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
           if (_selectedLitterIdx >= _litters.length) _selectedLitterIdx = 0;
         });
       }
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -55,7 +59,7 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
   }
 
   void _openAddLitterDialog() {
-    final labelCtrl = TextEditingController(text: '2026 Starlight Autumn Litter');
+    final labelCtrl = TextEditingController();
     final sireCtrl = TextEditingController();
     final damCtrl = TextEditingController();
     final whelpCtrl = TextEditingController(text: DateTime.now().toIso8601String().substring(0, 10));
@@ -64,34 +68,41 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New Litter Group'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: labelCtrl,
-              decoration: const InputDecoration(labelText: 'Litter Label', border: OutlineInputBorder(), isDense: true),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: sireCtrl,
-              decoration: const InputDecoration(labelText: 'Sire Registered Name', border: OutlineInputBorder(), isDense: true),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: damCtrl,
-              decoration: const InputDecoration(labelText: 'Dam Registered Name', border: OutlineInputBorder(), isDense: true),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: whelpCtrl,
-              decoration: const InputDecoration(labelText: 'Whelped Date (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: labelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Litter Label (e.g., 2026 Spring Litter)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: sireCtrl,
+                decoration: const InputDecoration(labelText: 'Sire Registered Name', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: damCtrl,
+                decoration: const InputDecoration(labelText: 'Dam Registered Name', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: whelpCtrl,
+                decoration: const InputDecoration(labelText: 'Whelped Date (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () async {
+              if (labelCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx);
               await widget.api.createLitter({
                 'litter_label': labelCtrl.text.trim(),
@@ -99,6 +110,7 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                 'dam_name': damCtrl.text.trim(),
                 'whelped_date': whelpCtrl.text.trim(),
               });
+              widget.onChanged?.call();
               await _loadLitters();
             },
             child: const Text('Save Litter'),
@@ -121,14 +133,14 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Add Puppy & Customer Email'),
+          title: const Text('Add Puppy & Buyer Contact'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: pupNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Puppy Call Name', border: OutlineInputBorder(), isDense: true),
+                  decoration: const InputDecoration(labelText: 'Puppy Call Name *', border: OutlineInputBorder(), isDense: true),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -168,19 +180,19 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: buyerNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Customer / Owner Name', border: OutlineInputBorder(), isDense: true),
+                  decoration: const InputDecoration(labelText: 'Buyer / Owner Name', border: OutlineInputBorder(), isDense: true),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: emailCtrl,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Customer Email Address', border: OutlineInputBorder(), isDense: true),
+                  decoration: const InputDecoration(labelText: 'Buyer Email Address *', border: OutlineInputBorder(), isDense: true),
                 ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: newsCtrl,
                   decoration: const InputDecoration(
-                    labelText: '2026 Accomplishments / Titles (Optional)',
+                    labelText: 'Accomplishments / Titles (Optional)',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -205,6 +217,7 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                   'receive_holiday_updates': true,
                   'accomplishments': newsCtrl.text.trim().isNotEmpty ? [newsCtrl.text.trim()] : <String>[],
                 });
+                widget.onChanged?.call();
                 await _loadLitters();
               },
               child: const Text('Save Puppy Buyer'),
@@ -249,12 +262,14 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
               Text(
                 greetingType == 'birthday'
                     ? 'Annual Birthday Greeting Card'
-                    : 'Christmas & Year-in-Review Update Card',
+                    : 'Holiday & Year-in-Review Update Card',
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 6),
               Text(
-                'BCC Recipients (${recipients.length}): ${recipients.join(", ")}',
+                recipients.isEmpty
+                    ? 'No buyer emails added yet for this litter.'
+                    : 'BCC Recipients (${recipients.length}): ${recipients.join(", ")}',
                 style: const TextStyle(fontSize: 12, color: Colors.blueGrey, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
@@ -298,7 +313,8 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
-                        Clipboard.setData(ClipboardData(text: 'BCC: ${recipients.join(", ")}\nSubject: $subject\n\n$bodyText'));
+                        final extra = noteCtrl.text.trim().isNotEmpty ? '\n\n${noteCtrl.text.trim()}' : '';
+                        Clipboard.setData(ClipboardData(text: 'BCC: ${recipients.join(", ")}\nSubject: $subject\n\n$bodyText$extra'));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Copied BCC emails & greeting card to clipboard!')),
                         );
@@ -341,7 +357,7 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
   Widget build(BuildContext context) {
     final currentLitter = _litters.isNotEmpty ? _litters[_selectedLitterIdx] : null;
     final puppies = (currentLitter?['puppies'] as List<dynamic>? ?? []).cast<JsonObj>();
-    final daysToBday = currentLitter != null ? _daysUntilNextBirthday(currentLitter['whelped_date'].toString()) : 999;
+    final daysToBday = currentLitter != null ? _daysUntilNextBirthday((currentLitter['whelped_date'] ?? '').toString()) : 999;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.90,
@@ -356,26 +372,44 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Puppy Buyers & Holiday Cards',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                const Expanded(
+                  child: Text(
+                    'Puppy Buyers & Holiday Cards',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                  ),
                 ),
-                Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: _openAddLitterDialog,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('New Litter'),
-                    ),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                  ],
+                TextButton.icon(
+                  onPressed: _openAddLitterDialog,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('New Litter'),
                 ),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
               ],
             ),
             if (_loading)
               const Expanded(child: Center(child: CircularProgressIndicator()))
             else if (currentLitter == null)
-              const Expanded(child: Center(child: Text('No litters added yet.')))
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const K9EmptyState(
+                        compact: true,
+                        type: K9EmptyIllustrationType.kennel,
+                        title: 'No Litters Created Yet',
+                        subtitle: 'Create a litter group to store puppy buyer contacts and send one-tap Birthday & Holiday digests.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _openAddLitterDialog,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Create First Litter'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
             else ...[
               SizedBox(
                 height: 42,
@@ -402,22 +436,21 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Whelped: ${currentLitter['whelped_date']}',
+                            'Whelped: ${(currentLitter['whelped_date'] ?? '').toString().isNotEmpty ? currentLitter['whelped_date'] : 'Not set'}',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                          Chip(
-                            backgroundColor: daysToBday <= 14 ? Colors.amber.shade200 : Colors.blue.shade50,
-                            label: Text(
-                              daysToBday == 0
-                                  ? 'BIRTHDAY TODAY!'
-                                  : 'Birthday in $daysToBday days',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                          if (daysToBday < 366)
+                            Chip(
+                              backgroundColor: daysToBday <= 14 ? Colors.amber.shade200 : Colors.blue.shade50,
+                              label: Text(
+                                daysToBday == 0 ? 'BIRTHDAY TODAY!' : 'Birthday in $daysToBday days',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                      Text('Sire: ${currentLitter['sire_name']}', style: const TextStyle(fontSize: 12)),
-                      Text('Dam: ${currentLitter['dam_name']}', style: const TextStyle(fontSize: 12)),
+                      Text('Sire: ${(currentLitter['sire_name'] ?? '').toString().isNotEmpty ? currentLitter['sire_name'] : 'TBA'}', style: const TextStyle(fontSize: 12)),
+                      Text('Dam: ${(currentLitter['dam_name'] ?? '').toString().isNotEmpty ? currentLitter['dam_name'] : 'TBA'}', style: const TextStyle(fontSize: 12)),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -433,7 +466,7 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
                             child: FilledButton.icon(
                               onPressed: () => _openGreetingComposer(currentLitter, 'holiday'),
                               icon: const Icon(Icons.card_giftcard, size: 17),
-                              label: const Text('Christmas Update'),
+                              label: const Text('Holiday Update'),
                             ),
                           ),
                         ],
@@ -459,47 +492,73 @@ class _PuppyBuyerCrmSheetState extends State<PuppyBuyerCrmSheet> {
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: ListView.builder(
-                  controller: scrollCtrl,
-                  itemCount: puppies.length,
-                  itemBuilder: (_, idx) {
-                    final p = puppies[idx];
-                    final wins = (p['accomplishments'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: const Color(0xFF1E3A8A),
-                          child: Text(
-                            p['puppy_call_name'].toString()[0].toUpperCase(),
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                          ),
+                child: puppies.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No puppy buyers added to this litter yet.',
+                          style: TextStyle(color: Colors.blueGrey, fontSize: 13),
                         ),
-                        title: Text(
-                          '${p['puppy_call_name']} — ${p['buyer_name']}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(p['buyer_email'].toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF1E3A8A))),
-                            if (wins.isNotEmpty)
-                              Text(
-                                'Year Highlights: ${wins.join(" • ")}',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF065F46), fontWeight: FontWeight.w600),
+                      )
+                    : ListView.builder(
+                        controller: scrollCtrl,
+                        itemCount: puppies.length,
+                        itemBuilder: (_, idx) {
+                          final p = puppies[idx];
+                          final wins = (p['accomplishments'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+                          final call = (p['puppy_call_name'] ?? '?').toString();
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: const Color(0xFF1E3A8A),
+                                child: Text(
+                                  call.isNotEmpty ? call[0].toUpperCase() : '?',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
                               ),
-                          ],
-                        ),
-                        trailing: Chip(
-                          label: Text(
-                            p['placement_type'].toString().toUpperCase(),
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                              title: Text(
+                                '$call — ${p['buyer_name'] ?? ''}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text((p['buyer_email'] ?? '').toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF1E3A8A))),
+                                  if (wins.isNotEmpty)
+                                    Text(
+                                      'Highlights: ${wins.join(" • ")}',
+                                      style: const TextStyle(fontSize: 11, color: Color(0xFF065F46), fontWeight: FontWeight.w600),
+                                    ),
+                                ],
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(
+                                      (p['placement_type'] ?? 'companion').toString().toUpperCase(),
+                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Remove Puppy Buyer',
+                                    icon: const Icon(Icons.delete_outline, size: 18),
+                                    onPressed: () async {
+                                      await widget.api.deletePuppyBuyer(
+                                        currentLitter['id'].toString(),
+                                        p['id'].toString(),
+                                      );
+                                      widget.onChanged?.call();
+                                      await _loadLitters();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ],

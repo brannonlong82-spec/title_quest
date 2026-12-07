@@ -1,7 +1,7 @@
 import '../api_client.dart';
 
 extension SocialKennelApi on TitleQuestApi {
-  Future<Map<String, dynamic>> fetchSocialLinks({
+  Future<JsonObj> fetchSocialLinks({
     required String scope,
     required String targetId,
   }) =>
@@ -14,7 +14,7 @@ extension SocialKennelApi on TitleQuestApi {
         errorMsg: 'Failed to load social links',
       );
 
-  Future<Map<String, dynamic>> saveSocialLinks({
+  Future<JsonObj> saveSocialLinks({
     required String scope,
     required String targetId,
     required bool fallbackToKennelSocial,
@@ -31,21 +31,21 @@ extension SocialKennelApi on TitleQuestApi {
         errorMsg: 'Failed to save social links',
       );
 
-  Future<Map<String, dynamic>> fetchCanvaStatus({String userKey = 'default'}) =>
+  Future<JsonObj> fetchCanvaStatus({String userKey = 'default'}) =>
       getJson(
         '/social/canva/status',
         query: {'user_key': userKey},
         errorMsg: 'Failed to check Canva status',
       );
 
-  Future<Map<String, dynamic>> fetchCanvaAuthUrl({String userKey = 'default'}) =>
+  Future<JsonObj> fetchCanvaAuthUrl({String userKey = 'default'}) =>
       getJson(
         '/social/canva/auth-url',
         query: {'user_key': userKey},
         errorMsg: 'Failed to get Canva authorization URL',
       );
 
-  Future<Map<String, dynamic>> createCanvaSocialPost({
+  Future<JsonObj> createCanvaSocialPost({
     String userKey = 'default',
     required String dogName,
     required String registeredName,
@@ -74,19 +74,42 @@ extension SocialKennelApi on TitleQuestApi {
         errorMsg: 'Failed to prepare Canva post',
       );
 
+  // Kennel Profile
+  Future<JsonObj> updateKennelProfile({
+    required String fullName,
+    required String kennelName,
+    required String akcDivision,
+  }) =>
+      putJson(
+        '/kennel/profile',
+        {
+          'full_name': fullName,
+          'kennel_name': kennelName,
+          'akc_division': akcDivision,
+        },
+        errorMsg: 'Failed to update kennel profile',
+      );
+
+  // Breeder Litters & Puppy Buyers
   Future<List<JsonObj>> fetchLitters() =>
       getJsonList('/litters', errorMsg: 'Failed to load litters');
 
   Future<JsonObj> createLitter(JsonObj payload) =>
       postJson('/litters', payload, allowCreated: true, errorMsg: 'Failed to create litter');
 
+  Future<void> deleteLitter(String litterId) =>
+      deleteReq('/litters/litterId', errorMsg: 'Failed to delete litter');
+
   Future<JsonObj> addPuppyBuyer(String litterId, JsonObj payload) =>
       postJson(
-        '/litters/$litterId/puppies',
+        '/litters/litterId/puppies',
         payload,
         allowCreated: true,
         errorMsg: 'Failed to add puppy buyer',
       );
+
+  Future<void> deletePuppyBuyer(String litterId, String puppyId) =>
+      deleteReq('/litters/litterId/puppies/puppyId', errorMsg: 'Failed to remove puppy buyer');
 
   Future<JsonObj> composeLitterGreeting({
     required String litterId,
@@ -95,7 +118,7 @@ extension SocialKennelApi on TitleQuestApi {
     String customNote = '',
   }) =>
       postJson(
-        '/litters/$litterId/compose-greeting',
+        '/litters/litterId/compose-greeting',
         {
           'greeting_type': greetingType,
           'kennel_name': kennelName,
@@ -103,4 +126,24 @@ extension SocialKennelApi on TitleQuestApi {
         },
         errorMsg: 'Failed to generate greeting card',
       );
+
+  // Co-Owners & Handlers
+  Future<List<JsonObj>> fetchKennelTeam() =>
+      getJsonList('/kennel/team', errorMsg: 'Failed to load co-owners & handlers');
+
+  Future<JsonObj> addKennelTeamMember(JsonObj payload) =>
+      postJson('/kennel/team', payload, allowCreated: true, errorMsg: 'Failed to invite team member');
+
+  Future<void> deleteKennelTeamMember(String memberId) =>
+      deleteReq('/kennel/team/memberId', errorMsg: 'Failed to remove team member');
+
+  // Season Show & Travel Expenses
+  Future<List<JsonObj>> fetchKennelExpenses() =>
+      getJsonList('/kennel/expenses', errorMsg: 'Failed to load expenses');
+
+  Future<JsonObj> addKennelExpense(JsonObj payload) =>
+      postJson('/kennel/expenses', payload, allowCreated: true, errorMsg: 'Failed to log expense');
+
+  Future<void> deleteKennelExpense(String expenseId) =>
+      deleteReq('/kennel/expenses/expenseId', errorMsg: 'Failed to delete expense');
 }

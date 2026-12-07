@@ -12,6 +12,7 @@ import '../import/add_new_data_sheet.dart';
 import '../import/import_conflict_helper.dart';
 import '../import/registry_importer_sheet.dart';
 import '../kennel/kennel_view.dart';
+import '../social/social_hub_sheets.dart';
 import '../logs/center_action_menu.dart';
 import '../my_team/dog_form_sheet.dart';
 import '../my_team/my_team_view.dart';
@@ -51,7 +52,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
   bool _loadingRoadmap = false;
   String _apiStatus = 'Connecting to Supabase...';
 
-  List<DogProfile> _dogs = [];
+    List<DogProfile> _dogs = [];
+  SocialLinksModel _kennelSocials = SocialLinksModel();
+  bool _fallbackToKennelSocials = true;
   Map<String, List<ShowHistoryItem>> _historyByDogId = {};
 
   String get _currentTier => (_currentUser?['tier'] ?? 'free').toString().toLowerCase();
@@ -116,8 +119,52 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     });
   }
 
+  Future<void> _loadKennelSocialsFromApi() async {
+    final uid = (_currentUser?['id'] ?? '').toString();
+    if (uid.isEmpty) return;
+    try {
+      final res = await _api.fetchSocialLinks(scope: 'kennel', targetId: uid);
+      final rawLinks = (res['links'] as Map?)?.cast<String, dynamic>();
+      final fb = res['fallback_to_kennel_social'] != false;
+      if (mounted) {
+        setState(() {
+          _kennelSocials = SocialLinksModel.fromMap(rawLinks);
+          _fallbackToKennelSocials = fb;
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _openKennelSocialEditor() {
+    final uid = (_currentUser?['id'] ?? 'default').toString();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => SocialLinksEditorSheet(
+        api: _api,
+        scope: 'kennel',
+        targetId: uid,
+        title: 'Owner & Trainer Social Media Feeds',
+        initialLinks: _kennelSocials,
+        initialFallback: _fallbackToKennelSocials,
+        onSaved: (updated, fb) {
+          if (mounted) {
+            setState(() {
+              _kennelSocials = updated;
+              _fallbackToKennelSocials = fb;
+            });
+          }
+        },
+      ),
+    );
+  }
+
   Future<void> _loadRosterFromSupabase() async {
     setState(() => _loadingRoster = true);
+    _loadKennelSocialsFromApi();
     try {
       final data = await _api.fetchRosterAndLogs();
       final rawDogs = (data['dogs'] as List<dynamic>? ?? []);
@@ -807,33 +854,18 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           KennelView(
             api: _api,
             currentUser: _currentUser!,
+            currentTier: _currentTier,
             dogs: _dogs,
-            onAddDog: ({
-              required String callName,
-              required String registeredName,
-              required String breed,
-              required String sex,
-              required String sport,
-              required String targetCode,
-              required String targetName,
-              required String socialHandle,
-            }) async {
-              if (_dogs.length >= _maxDogs) {
-                _openSubscriptionSheet();
-                return;
+            kennelSocials: _kennelSocials,
+            onEditKennelSocials: _openKennelSocialEditor,
+            onOpenSubscription: _openSubscriptionSheet,
+            onQuickAddDog: _openAddDogSheet,
+            onUserUpdated: (updatedUser) async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('tq_user_json', jsonEncode(updatedUser));
+              if (mounted) {
+                setState(() => _currentUser = updatedUser);
               }
-              await _api.createDog({
-                'call_name': callName,
-                'registered_name': registeredName,
-                'breed': breed,
-                'sex': sex,
-                'active_sport': sport,
-                'target_code': targetCode,
-                'target_name': targetName,
-                'social_handle': socialHandle,
-                'required_count': sport == 'conformation' ? 15 : 3,
-              });
-              await _loadRosterFromSupabase();
             },
             onSignOut: _signOut,
           ),
