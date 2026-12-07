@@ -5,15 +5,20 @@ import (
 "context"
 "encoding/json"
 "fmt"
+"html"
 "io"
+"log"
 "net/http"
 "net/url"
 "os"
 "path/filepath"
+"regexp"
 "sort"
 "strings"
 "sync"
 "time"
+
+"github.com/brannonlong82-spec/title_quest/backend/internal/db"
 )
 
 type LearnedSiteSource struct {
@@ -60,13 +65,14 @@ AlertReason      string   `json:"alert_reason,omitempty"`
 }
 
 type SiteSearchReport struct {
-Domain      string  `json:"domain"`
-Label       string  `json:"label"`
-TrustScore  float64 `json:"trust_score"`
-RawFound    int     `json:"raw_found"`
-UniqueAdded int     `json:"unique_added"`
-MergedDups  int     `json:"merged_dups"`
-Status      string  `json:"status"`
+Domain       string   `json:"domain"`
+Label        string   `json:"label"`
+TrustScore   float64  `json:"trust_score"`
+TargetStates []string `json:"target_states,omitempty"`
+RawFound     int      `json:"raw_found"`
+UniqueAdded  int      `json:"unique_added"`
+MergedDups   int      `json:"merged_dups"`
+Status       string   `json:"status"`
 }
 
 type siteAddPayload struct {
@@ -100,7 +106,66 @@ var (
 agentMu      sync.RWMutex
 agentSources []LearnedSiteSource
 agentLoaded  bool
+agentRepo    *db.Repository
+
+reStripNoiseBlocks = regexp.MustCompile(`(?is)<(script|style|svg|noscript|nav|footer)[^>]*>.*?</(script|style|svg|noscript|nav|footer)>`)
+reStripHTMLTags    = regexp.MustCompile(`(?s)<[^>]+>`)
+reMultiSpaces      = regexp.MustCompile(`\s+`)
 )
+
+const browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+var usStateNeighbors = map[string][]string{
+"AL": {"GA", "TN", "MS", "FL"},
+"AR": {"MO", "OK", "TX", "LA", "MS", "TN"},
+"AZ": {"CA", "NV", "UT", "NM"},
+"CA": {"OR", "NV", "AZ"},
+"CO": {"WY", "NE", "KS", "OK", "NM", "UT"},
+"CT": {"NY", "MA", "RI"},
+"DC": {"MD", "VA"},
+"DE": {"MD", "PA", "NJ"},
+"FL": {"GA", "AL"},
+"GA": {"FL", "AL", "TN", "NC", "SC"},
+"IA": {"MN", "WI", "IL", "MO", "NE", "SD"},
+"ID": {"WA", "OR", "NV", "UT", "WY", "MT"},
+"IL": {"WI", "IN", "KY", "MO", "IA"},
+"IN": {"MI", "OH", "KY", "IL"},
+"KS": {"NE", "MO", "OK", "CO"},
+"KY": {"IN", "OH", "WV", "VA", "TN", "MO", "IL"},
+"LA": {"TX", "AR", "MS"},
+"MA": {"NH", "VT", "NY", "CT", "RI"},
+"MD": {"PA", "DE", "VA", "DC", "WV"},
+"ME": {"NH"},
+"MI": {"OH", "IN", "WI"},
+"MN": {"WI", "IA", "SD", "ND"},
+"MO": {"AR", "KS", "OK", "IL", "IA", "KY", "TN", "NE"},
+"MS": {"TN", "AL", "LA", "AR"},
+"MT": {"ID", "WY", "SD", "ND"},
+"NC": {"VA", "TN", "GA", "SC"},
+"ND": {"MN", "SD", "MT"},
+"NE": {"SD", "IA", "MO", "KS", "CO", "WY"},
+"NH": {"ME", "MA", "VT"},
+"NJ": {"NY", "PA", "DE"},
+"NM": {"CO", "OK", "TX", "AZ"},
+"NV": {"OR", "ID", "UT", "AZ", "CA"},
+"NY": {"VT", "MA", "CT", "NJ", "PA"},
+"OH": {"MI", "PA", "WV", "KY", "IN"},
+"OK": {"KS", "MO", "AR", "TX", "NM", "CO"},
+"OR": {"WA", "ID", "NV", "CA"},
+"PA": {"NY", "NJ", "DE", "MD", "WV", "OH"},
+"RI": {"MA", "CT"},
+"SC": {"NC", "GA"},
+"SD": {"ND", "MN", "IA", "NE", "WY", "MT"},
+"TN": {"KY", "VA", "NC", "GA", "AL", "MS", "AR", "MO"},
+"TX": {"OK", "AR", "LA", "NM"},
+"UT": {"ID", "WY", "CO", "AZ", "NV"},
+"VA": {"MD", "DC", "NC", "TN", "KY", "WV"},
+"VT": {"NH", "MA", "NY"},
+"WA": {"ID", "OR"},
+"WI": {"MN", "IA", "IL", "MI"},
+"WV": {"OH", "PA", "MD", "VA", "KY"},
+"WY": {"MT", "SD", "NE", "CO", "UT", "ID"},
+}
 
 func sourcesStorePath() string {
 if p := strings.TrimSpace(os.Getenv("EVENT_AGENT_SOURCES_FILE")); p != "" {
@@ -111,6 +176,8 @@ return filepath.Join(".", "data", "event_finder_sources.json")
 
 func defaultSeedSites() []LearnedSiteSource {
 now := time.Now().UTC()
+allRegions := []string{"northeast", "mid_atlantic_southeast", "south_central", "midwest", "west"}
+allSports := []string{"conformation", "agility", "rally", "obedience", "scent_work", "fast_cat"}
 seeds := []struct {
 domain  string
 url     string
@@ -119,10 +186,14 @@ sports  []string
 regions []string
 score   float64
 }{
-{"webapps.akc.org", "https://webapps.akc.org/event-search/", "AKC Event Search", []string{"conformation", "agility", "rally", "obedience", "scent_work", "fast_cat"}, []string{"northeast", "mid_atlantic_southeast", "south_central", "midwest", "west"}, 1.35},
-{"infodog.com", "https://www.infodog.com/show/state_shows.htm", "InfoDog / MB-F", []string{"conformation", "obedience", "rally"}, []string{"midwest", "mid_atlantic_southeast", "northeast"}, 1.25},
+{"showdogcentral.com", "https://showdogcentral.com/events", "ShowDogCentral AKC Events", allSports, allRegions, 1.50},
+{"webapps.akc.org", "https://webapps.akc.org/event-search/", "AKC Event Search", allSports, allRegions, 1.38},
+{"perfdog.com", "https://app.perfdog.com/events", "PerfDog Trials", []string{"agility", "rally", "obedience", "scent_work", "fast_cat"}, allRegions, 1.32},
+{"secreterrier.com", "https://secreterrier.com/events", "Secreterrier Scent Work & Trials", []string{"scent_work", "agility", "obedience", "rally"}, allRegions, 1.30},
+{"infodog.com", "https://www.infodog.com/show/state_shows.htm", "InfoDog / MB-F", []string{"conformation", "obedience", "rally"}, []string{"midwest", "mid_atlantic_southeast", "northeast"}, 1.26},
+{"onofrio.com", "https://www.onofrio.com/execpgm/fndindex", "Jack Onofrio Dog Shows", []string{"conformation", "obedience", "rally"}, []string{"south_central", "midwest"}, 1.26},
+{"foytrentdogshows.com", "https://www.foytrentdogshows.com/", "Foy Trent Dog Shows", []string{"conformation", "obedience", "rally"}, []string{"midwest", "south_central"}, 1.22},
 {"barayevents.com", "https://barayevents.com/entered-shows", "BaRay Events", []string{"conformation", "obedience", "rally"}, []string{"west", "south_central", "midwest"}, 1.20},
-{"perfdog.com", "https://app.perfdog.com/events", "PerfDog Trials", []string{"agility", "rally", "obedience", "scent_work"}, []string{"northeast", "mid_atlantic_southeast", "south_central", "midwest", "west"}, 1.25},
 }
 out := make([]LearnedSiteSource, 0, len(seeds))
 for i, s := range seeds {
@@ -142,29 +213,250 @@ CreatedAt:   now,
 return out
 }
 
+func hasPostgresPool() bool {
+return agentRepo != nil && agentRepo.Pool() != nil
+}
+
+func ensureEventAgentSchema(ctx context.Context) error {
+if !hasPostgresPool() {
+return nil
+}
+_, err := agentRepo.Pool().Exec(ctx, `
+CREATE TABLE IF NOT EXISTS event_agent_sources (
+id TEXT PRIMARY KEY,
+domain TEXT UNIQUE NOT NULL,
+start_url TEXT NOT NULL,
+label TEXT NOT NULL,
+sports_hint JSONB NOT NULL DEFAULT '[]'::jsonb,
+state_hint TEXT NOT NULL DEFAULT '',
+regions_hint JSONB NOT NULL DEFAULT '[]'::jsonb,
+added_by_user BOOLEAN NOT NULL DEFAULT FALSE,
+events_found INT NOT NULL DEFAULT 0,
+unique_wins INT NOT NULL DEFAULT 0,
+dup_hits INT NOT NULL DEFAULT 0,
+user_picks INT NOT NULL DEFAULT 0,
+trust_score DOUBLE PRECISION NOT NULL DEFAULT 1.25,
+last_status TEXT NOT NULL DEFAULT 'ready',
+last_searched TIMESTAMPTZ,
+created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE event_agent_sources
+ADD COLUMN IF NOT EXISTS state_hint TEXT NOT NULL DEFAULT '',
+ADD COLUMN IF NOT EXISTS regions_hint JSONB NOT NULL DEFAULT '[]'::jsonb,
+ADD COLUMN IF NOT EXISTS sports_hint JSONB NOT NULL DEFAULT '[]'::jsonb,
+ADD COLUMN IF NOT EXISTS unique_wins INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS dup_hits INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS user_picks INT NOT NULL DEFAULT 0,
+ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS idx_event_agent_sources_trust
+ON event_agent_sources (trust_score DESC);
+`)
+return err
+}
+
+func loadSourcesFromPostgres(ctx context.Context) ([]LearnedSiteSource, error) {
+if !hasPostgresPool() {
+return nil, fmt.Errorf("postgres pool unavailable")
+}
+rows, err := agentRepo.Pool().Query(ctx, `
+SELECT
+id,
+domain,
+start_url,
+label,
+COALESCE(sports_hint, '[]'::jsonb),
+COALESCE(state_hint, ''),
+COALESCE(regions_hint, '[]'::jsonb),
+added_by_user,
+events_found,
+unique_wins,
+dup_hits,
+user_picks,
+trust_score,
+COALESCE(last_status, 'ready'),
+last_searched,
+created_at
+FROM event_agent_sources
+ORDER BY trust_score DESC, domain ASC
+`)
+if err != nil {
+return nil, err
+}
+defer rows.Close()
+
+var list []LearnedSiteSource
+for rows.Next() {
+var s LearnedSiteSource
+var sportsRaw, regionsRaw []byte
+var lastSearched *time.Time
+if err := rows.Scan(
+&s.ID, &s.Domain, &s.StartURL, &s.Label,
+&sportsRaw, &s.StateHint, &regionsRaw,
+&s.AddedByUser, &s.EventsFound, &s.UniqueWins, &s.DupHits, &s.UserPicks,
+&s.TrustScore, &s.LastStatus, &lastSearched, &s.CreatedAt,
+); err != nil {
+return nil, err
+}
+_ = json.Unmarshal(sportsRaw, &s.SportsHint)
+_ = json.Unmarshal(regionsRaw, &s.RegionsHint)
+if lastSearched != nil {
+s.LastSearched = lastSearched.UTC()
+}
+list = append(list, s)
+}
+return list, rows.Err()
+}
+
+func upsertSourceToPostgres(ctx context.Context, s LearnedSiteSource) error {
+if !hasPostgresPool() {
+return nil
+}
+sportsList := s.SportsHint
+if sportsList == nil {
+sportsList = []string{}
+}
+regionsList := s.RegionsHint
+if regionsList == nil {
+regionsList = []string{}
+}
+sportsBytes, _ := json.Marshal(sportsList)
+regionsBytes, _ := json.Marshal(regionsList)
+
+var lastSearchedParam any
+if !s.LastSearched.IsZero() {
+lastSearchedParam = s.LastSearched.UTC()
+}
+createdAt := s.CreatedAt
+if createdAt.IsZero() {
+createdAt = time.Now().UTC()
+}
+
+_, err := agentRepo.Pool().Exec(ctx, `
+INSERT INTO event_agent_sources (
+id, domain, start_url, label, sports_hint, state_hint, regions_hint,
+added_by_user, events_found, unique_wins, dup_hits, user_picks,
+trust_score, last_status, last_searched, created_at, updated_at
+) VALUES (
+$1, $2, $3, $4, $5::jsonb, $6, $7::jsonb,
+$8, $9, $10, $11, $12,
+$13, $14, $15, $16, NOW()
+)
+ON CONFLICT (domain) DO UPDATE SET
+start_url = EXCLUDED.start_url,
+label = EXCLUDED.label,
+sports_hint = EXCLUDED.sports_hint,
+state_hint = EXCLUDED.state_hint,
+regions_hint = EXCLUDED.regions_hint,
+added_by_user = EXCLUDED.added_by_user,
+events_found = EXCLUDED.events_found,
+unique_wins = EXCLUDED.unique_wins,
+dup_hits = EXCLUDED.dup_hits,
+user_picks = EXCLUDED.user_picks,
+trust_score = EXCLUDED.trust_score,
+last_status = EXCLUDED.last_status,
+last_searched = EXCLUDED.last_searched,
+updated_at = NOW()
+`,
+s.ID, strings.ToLower(strings.TrimSpace(s.Domain)), s.StartURL, s.Label,
+string(sportsBytes), s.StateHint, string(regionsBytes),
+s.AddedByUser, s.EventsFound, s.UniqueWins, s.DupHits, s.UserPicks,
+s.TrustScore, s.LastStatus, lastSearchedParam, createdAt,
+)
+return err
+}
+
+func deleteSourceFromPostgres(ctx context.Context, domain string) error {
+if !hasPostgresPool() {
+return nil
+}
+_, err := agentRepo.Pool().Exec(ctx, `
+DELETE FROM event_agent_sources
+WHERE LOWER(domain) = LOWER($1)
+`, strings.TrimSpace(domain))
+return err
+}
+
+func syncMissingSeedsLocked() {
+existing := make(map[string]bool, len(agentSources))
+for _, s := range agentSources {
+existing[strings.ToLower(strings.TrimSpace(s.Domain))] = true
+}
+var added []LearnedSiteSource
+for _, seed := range defaultSeedSites() {
+if !existing[strings.ToLower(seed.Domain)] {
+agentSources = append(agentSources, seed)
+added = append(added, seed)
+}
+}
+if len(added) > 0 {
+persistLocalJSONLocked()
+if hasPostgresPool() {
+ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+defer cancel()
+for _, s := range added {
+_ = upsertSourceToPostgres(ctx, s)
+}
+}
+}
+}
+
 func ensureSourcesLoadedLocked() {
 if agentLoaded {
 return
 }
 agentLoaded = true
+
+if hasPostgresPool() {
+ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+defer cancel()
+
+if err := ensureEventAgentSchema(ctx); err != nil {
+log.Printf("Warning: could not ensure event_agent_sources schema: %v", err)
+} else if pgList, err := loadSourcesFromPostgres(ctx); err == nil && len(pgList) > 0 {
+agentSources = pgList
+syncMissingSeedsLocked()
+persistLocalJSONLocked()
+return
+}
+}
+
 path := sourcesStorePath()
 raw, err := os.ReadFile(path)
 if err == nil && len(raw) > 0 {
 var list []LearnedSiteSource
 if json.Unmarshal(raw, &list) == nil && len(list) > 0 {
 agentSources = list
+syncMissingSeedsLocked()
+persistSourcesLocked()
 return
 }
 }
+
 agentSources = defaultSeedSites()
 persistSourcesLocked()
 }
 
-func persistSourcesLocked() {
+func persistLocalJSONLocked() {
 path := sourcesStorePath()
 _ = os.MkdirAll(filepath.Dir(path), 0o755)
 if b, err := json.MarshalIndent(agentSources, "", "  "); err == nil {
 _ = os.WriteFile(path, b, 0o600)
+}
+}
+
+func persistSourcesLocked() {
+persistLocalJSONLocked()
+if !hasPostgresPool() {
+return
+}
+snapshot := append([]LearnedSiteSource(nil), agentSources...)
+ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+defer cancel()
+for _, s := range snapshot {
+if err := upsertSourceToPostgres(ctx, s); err != nil {
+log.Printf("Warning: failed to upsert learned source %s to PostgreSQL: %v", s.Domain, err)
+}
 }
 }
 
@@ -187,6 +479,83 @@ return "", "", fmt.Errorf("missing host")
 return host, parsed.String(), nil
 }
 
+func extractStateFromLocation(origin string) string {
+trimmed := strings.TrimSpace(origin)
+if trimmed == "" {
+return ""
+}
+if strings.Contains(trimmed, ",") {
+parts := strings.Split(trimmed, ",")
+last := strings.Fields(strings.TrimSpace(parts[len(parts)-1]))
+if len(last) > 0 {
+cand := strings.ToUpper(last[0])
+if _, ok := usStateNeighbors[cand]; ok {
+return cand
+}
+}
+}
+tokens := strings.Fields(trimmed)
+if len(tokens) >= 2 {
+cand := strings.ToUpper(strings.Trim(tokens[len(tokens)-1], ",."))
+if _, ok := usStateNeighbors[cand]; ok {
+return cand
+}
+}
+return ""
+}
+
+// expandTargetStates returns the list of states to search.
+// When explicitState is empty/ALL and origin is near state lines (e.g. Springfield, MO -> MO, AR, OK, KS),
+// it expands across neighboring states within driving range so cross-border trials like Rogers, AR are never missed.
+func expandTargetStates(origin string, explicitState string, maxMiles int) []string {
+st := strings.ToUpper(strings.TrimSpace(explicitState))
+if st != "" && st != "ALL" {
+return []string{st}
+}
+
+originSt := extractStateFromLocation(origin)
+if originSt == "" {
+return nil
+}
+
+states := []string{originSt}
+if maxMiles > 0 && maxMiles < 35 {
+return states
+}
+
+origLower := strings.ToLower(origin)
+// Prioritize closest cross-border neighbors for common border metros
+var priorityNeighbors []string
+switch {
+case originSt == "MO" && (strings.Contains(origLower, "springfield") || strings.Contains(origLower, "joplin") || strings.Contains(origLower, "branson") || strings.Contains(origLower, "monett") || strings.Contains(origLower, "ozark") || strings.Contains(origLower, "nixa")):
+priorityNeighbors = []string{"AR", "OK", "KS"}
+case originSt == "MO" && (strings.Contains(origLower, "st. louis") || strings.Contains(origLower, "st louis") || strings.Contains(origLower, "saint louis") || strings.Contains(origLower, "st. charles")):
+priorityNeighbors = []string{"IL", "AR", "KY"}
+case originSt == "MO" && (strings.Contains(origLower, "kansas city") || strings.Contains(origLower, "independence") || strings.Contains(origLower, "lee's summit")):
+priorityNeighbors = []string{"KS", "IA", "NE", "AR"}
+case originSt == "AR" && (strings.Contains(origLower, "rogers") || strings.Contains(origLower, "fayetteville") || strings.Contains(origLower, "bentonville") || strings.Contains(origLower, "springdale")):
+priorityNeighbors = []string{"MO", "OK", "KS"}
+}
+
+for _, n := range priorityNeighbors {
+if !containsFold(states, n) {
+states = append(states, n)
+}
+}
+for _, n := range usStateNeighbors[originSt] {
+if !containsFold(states, n) {
+states = append(states, n)
+}
+if len(states) >= 4 {
+break
+}
+}
+if len(states) > 4 {
+states = states[:4]
+}
+return states
+}
+
 func regionForState(st string) string {
 switch strings.ToUpper(strings.TrimSpace(st)) {
 case "CT", "ME", "MA", "NH", "RI", "VT", "NJ", "NY", "PA":
@@ -204,44 +573,47 @@ return ""
 }
 }
 
-func geographicProminenceBonus(s LearnedSiteSource, state string, origin string) float64 {
-stUpper := strings.ToUpper(strings.TrimSpace(state))
-if stUpper == "ALL" {
-stUpper = ""
-}
-if stUpper == "" && strings.Contains(origin, ",") {
-parts := strings.Split(origin, ",")
-cand := strings.ToUpper(strings.TrimSpace(parts[len(parts)-1]))
-if len(cand) == 2 {
-stUpper = cand
-}
-}
-if stUpper == "" {
+func geographicProminenceBonus(s LearnedSiteSource, targetStates []string) float64 {
+if len(targetStates) == 0 {
 return 0
 }
-
-bonus := 0.0
+best := 0.0
+for idx, stUpper := range targetStates {
+weight := 1.0
+if idx > 0 {
+weight = 0.85 // Neighboring cross-border state within radius
+}
+b := 0.0
 if strings.EqualFold(strings.TrimSpace(s.StateHint), stUpper) {
-bonus += 0.85
+b += 0.85
 }
 reg := regionForState(stUpper)
 if reg != "" && containsFold(s.RegionsHint, reg) {
-bonus += 0.45
+b += 0.45
+}
+if strings.Contains(s.Domain, "showdogcentral") {
+b += 0.35
 }
 if reg == "midwest" && (strings.Contains(s.Domain, "infodog") || strings.Contains(s.Domain, "foytrent")) {
-bonus += 0.25
+b += 0.25
 }
-if reg == "south_central" && strings.Contains(s.Domain, "onofrio") {
-bonus += 0.30
+if reg == "south_central" && (strings.Contains(s.Domain, "onofrio") || strings.Contains(s.Domain, "secreterrier")) {
+b += 0.30
 }
 if reg == "west" && strings.Contains(s.Domain, "baray") {
-bonus += 0.20
+b += 0.20
 }
-return bonus
+weighted := b * weight
+if weighted > best {
+best = weighted
+}
+}
+return best
 }
 
-func rankSitesForQueryWithOriginLocked(sportsNeeded []string, state string, origin string, maxSites int) []LearnedSiteSource {
+func rankSitesForQueryWithOriginLocked(sportsNeeded []string, state string, origin string, maxMiles int, maxSites int) ([]LearnedSiteSource, []string) {
 ensureSourcesLoadedLocked()
+targetStates := expandTargetStates(origin, state, maxMiles)
 
 type scored struct {
 site  LearnedSiteSource
@@ -253,11 +625,15 @@ sc := s.TrustScore
 if s.AddedByUser {
 sc += 0.65
 }
-sc += geographicProminenceBonus(s, state, origin)
+sc += geographicProminenceBonus(s, targetStates)
 for _, sp := range sportsNeeded {
 if containsFold(s.SportsHint, sp) {
 sc += 0.25
 }
+}
+// Boost scent_work-capable portals so fast-filling Scent Work trials are always checked
+if containsFold(s.SportsHint, "scent_work") {
+sc += 0.15
 }
 ranked = append(ranked, scored{site: s, score: sc})
 }
@@ -269,23 +645,53 @@ return ranked[i].score > ranked[j].score
 return ranked[i].site.Domain < ranked[j].site.Domain
 })
 
-if maxSites <= 0 || maxSites > len(ranked) {
+if maxSites <= 0 {
+maxSites = 6
+}
+if maxSites > len(ranked) {
 maxSites = len(ranked)
 }
 out := make([]LearnedSiteSource, 0, maxSites)
 for i := 0; i < maxSites; i++ {
 out = append(out, ranked[i].site)
 }
-return out
+return out, targetStates
 }
 
-func fetchSiteSnippet(ctx context.Context, targetURL string) string {
+func extractCleanEventText(rawHTML string, maxChars int) string {
+cleaned := reStripNoiseBlocks.ReplaceAllString(rawHTML, " ")
+cleaned = reStripHTMLTags.ReplaceAllString(cleaned, " ")
+cleaned = html.UnescapeString(cleaned)
+cleaned = strings.TrimSpace(reMultiSpaces.ReplaceAllString(cleaned, " "))
+if maxChars > 0 && len(cleaned) > maxChars {
+return cleaned[:maxChars]
+}
+return cleaned
+}
+
+func stateScopedURLForSite(site LearnedSiteSource, st string) string {
+st = strings.ToUpper(strings.TrimSpace(st))
+dom := strings.ToLower(site.Domain)
+switch {
+case strings.Contains(dom, "showdogcentral.com") && st != "":
+return "https://showdogcentral.com/events?state=" + url.QueryEscape(st)
+case strings.Contains(dom, "infodog.com") && st != "":
+return "https://www.infodog.com/show/state_shows.htm?state=" + url.QueryEscape(st)
+case strings.Contains(dom, "perfdog.com") && st != "":
+return "https://app.perfdog.com/events?q=" + url.QueryEscape(st)
+default:
+return site.StartURL
+}
+}
+
+func fetchRawPageText(ctx context.Context, targetURL string, maxChars int) string {
 client := &http.Client{Timeout: 7 * time.Second}
 req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 if err != nil {
 return ""
 }
-req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; TitleQuestAgent/1.0)")
+req.Header.Set("User-Agent", browserUserAgent)
+req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 resp, err := client.Do(req)
 if err != nil {
 return ""
@@ -294,23 +700,55 @@ defer resp.Body.Close()
 if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 return ""
 }
-body, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+body, err := io.ReadAll(io.LimitReader(resp.Body, 768*1024))
 if err != nil {
 return ""
 }
-return stripHTMLToText(string(body))
+return extractCleanEventText(string(body), maxChars)
 }
 
-func searchSingleSiteWithGemini(ctx context.Context, apiKey string, site LearnedSiteSource, req AgentSearchRequest, pageSnippet string) ([]TrialEvent, error) {
+func fetchTargetedSiteSnippets(ctx context.Context, site LearnedSiteSource, targetStates []string) string {
+dom := strings.ToLower(site.Domain)
+supportsStateURL := strings.Contains(dom, "showdogcentral.com") || strings.Contains(dom, "infodog.com")
+
+if supportsStateURL && len(targetStates) > 0 {
+limitStates := targetStates
+if len(limitStates) > 3 {
+limitStates = limitStates[:3]
+}
+perStateCap := 12000 / len(limitStates)
+if perStateCap < 4500 {
+perStateCap = 4500
+}
+var sb strings.Builder
+for _, st := range limitStates {
+u := stateScopedURLForSite(site, st)
+txt := fetchRawPageText(ctx, u, perStateCap)
+if txt != "" {
+sb.WriteString(fmt.Sprintf("\n--- Live %s Page (%s) ---\n%s\n", st, u, txt))
+}
+}
+if sb.Len() > 0 {
+return sb.String()
+}
+}
+
+return fetchRawPageText(ctx, site.StartURL, 10000)
+}
+
+func searchSingleSiteWithGemini(ctx context.Context, apiKey string, site LearnedSiteSource, req AgentSearchRequest, targetStates []string, pageSnippet string) ([]TrialEvent, error) {
 model := readEnvValue("GEMINI_MODEL")
 if model == "" {
-model = "gemini-3.1-flash-lite"
+model = "gemini-2.5-flash"
 }
-today := time.Now().Format("January 2, 2006")
+now := time.Now()
+today := now.Format("January 2, 2006")
+twoWeeksOut := now.AddDate(0, 0, 14).Format("January 2, 2006")
+
 locationText := strings.TrimSpace(req.OriginLocation)
 if req.State != "" && !strings.EqualFold(req.State, "ALL") {
 if locationText != "" {
-locationText = fmt.Sprintf("%s (State: %s)", locationText, strings.ToUpper(req.State))
+locationText = fmt.Sprintf("%s (Strict State Filter: %s)", locationText, strings.ToUpper(req.State))
 } else {
 locationText = "State: " + strings.ToUpper(req.State)
 }
@@ -319,22 +757,57 @@ if locationText == "" {
 locationText = "United States"
 }
 
-sportsList := strings.Join(req.SportsNeeded, ", ")
-if strings.TrimSpace(sportsList) == "" {
-sportsList = "all dog sports (conformation, agility, rally, obedience, scent_work, fast_cat)"
+statesClause := "All U.S. states within radius"
+if len(targetStates) > 0 {
+statesClause = fmt.Sprintf("Include events across ALL of these states within driving range: %s (do NOT restrict only to the origin city's home state — cross-border cities like Rogers/Fayetteville, AR from Springfield, MO are ~93 miles away and MUST be included)", strings.Join(targetStates, ", "))
 }
 
 distClause := "any distance"
 if req.MaxMiles > 0 {
-distClause = fmt.Sprintf("within ~%d miles of %s", req.MaxMiles, locationText)
+distClause = fmt.Sprintf("within ~%d driving miles of %s", req.MaxMiles, locationText)
+}
+
+sportsList := strings.Join(req.SportsNeeded, ", ")
+sportsDirective := "Include all sanctioned AKC dog sports (conformation, agility, rally, obedience, scent_work, fast_cat)."
+if strings.TrimSpace(sportsList) != "" {
+sportsDirective = fmt.Sprintf("Prioritize sports [%s], AND ALSO include any sanctioned AKC trials (including scent_work, fast_cat, rally, obedience, agility, conformation) occurring between %s and %s within the driving radius so imminent local weekend trials are never missed.", sportsList, today, twoWeeksOut)
 }
 
 snippetSection := ""
 if strings.TrimSpace(pageSnippet) != "" {
-snippetSection = fmt.Sprintf("\nFetched page text excerpt from %s:\n%s\n", site.StartURL, pageSnippet)
+snippetSection = fmt.Sprintf("\nLive fetched webpage text from %s:\n%s\n", site.Domain, pageSnippet)
 }
 
-prompt := fmt.Sprintf("Today is %s. Perform a targeted search ONLY on website \"%s\" (start URL: %s) for upcoming dog shows/trials after %s.\nTarget location/filter: %s, %s.\nSports / legs needed: %s.\n%s\nUse Google Search scoped to site:%s when helpful. Do NOT invent fake events; only return events grounded in actual search results or the fetched page text for %s.\nReturn ONLY a valid JSON array of up to 5 objects:\n[\n  {\n    \"id\": \"site-ev-1\",\n    \"title\": \"Event Name\",\n    \"host_club\": \"Club Name\",\n    \"city_state\": \"City, ST\",\n    \"date_range\": \"Dates\",\n    \"closes_in\": \"Closing info\",\n    \"distance_miles\": 0,\n    \"sports_offered\": [\"agility\"],\n    \"judges\": [],\n    \"registration_site\": \"%s\",\n    \"registration_url\": \"https://...\",\n    \"is_major_cluster\": false,\n    \"ai_match_reason\": \"Why it matches the target site and needed sports/legs\"\n  }\n]", today, site.Domain, site.StartURL, today, locationText, distClause, sportsList, snippetSection, site.Domain, site.Domain, site.Label)
+defaultRegURL := site.StartURL
+if len(targetStates) == 1 {
+defaultRegURL = stateScopedURLForSite(site, targetStates[0])
+}
+
+prompt := fmt.Sprintf(`Today is %s. Perform a targeted search for real upcoming AKC dog shows and performance/companion trials (Conformation, Scent Work, Agility, Rally, Obedience, Fast CAT) associated with "%s" (start URL: %s) occurring on or after %s.
+Origin & Radius: %s (%s).
+Cross-Border State Coverage: %s.
+Sports Rule: %s
+Closed-Entries Rule: Do NOT omit upcoming trials whose entries have already closed — handlers still need to see this weekend's upcoming trials (e.g., %s through %s) to attend or log legs; set "closes_in" to "Entries Closed" if the closing date has passed, and skip any event explicitly marked Cancelled.
+%s
+Use Google Search (checking site:%s as well as club/trial listings for %s) AND parse the live fetched webpage text above carefully. Estimate "distance_miles" from %s accurately, and omit events clearly beyond %d miles when a nonzero max distance is set (0 means no limit). Do NOT invent fake events.
+Return ONLY a valid JSON array of up to 8 event objects:
+[
+  {
+    "id": "site-ev-1",
+    "title": "Club Name Sport Trial",
+    "host_club": "Club Name",
+    "city_state": "City, ST",
+    "date_range": "Dec 12–13, 2026",
+    "closes_in": "Entries Closed or Closes Date",
+    "distance_miles": 93,
+    "sports_offered": ["scent_work"],
+    "judges": [],
+    "registration_site": "%s",
+    "registration_url": "%s",
+    "is_major_cluster": false,
+    "ai_match_reason": "Why this trial matches the radius, weekend dates, and team sports"
+  }
+]`, today, site.Domain, site.StartURL, today, locationText, distClause, statesClause, sportsDirective, today, twoWeeksOut, snippetSection, site.Domain, strings.Join(targetStates, "/"), locationText, req.MaxMiles, site.Label, defaultRegURL)
 
 payload := map[string]any{
 "contents": []map[string]any{
@@ -344,7 +817,7 @@ payload := map[string]any{
 {"google_search": map[string]any{}},
 },
 "generationConfig": map[string]any{
-"temperature": 0.2,
+"temperature": 0.1,
 },
 }
 rawBody, err := json.Marshal(payload)
@@ -358,7 +831,7 @@ return nil, err
 }
 httpReq.Header.Set("Content-Type", "application/json")
 
-client := &http.Client{Timeout: 25 * time.Second}
+client := &http.Client{Timeout: 26 * time.Second}
 resp, err := client.Do(httpReq)
 if err != nil {
 return nil, err
@@ -398,17 +871,33 @@ var events []TrialEvent
 if err := json.Unmarshal([]byte(arrStr), &events); err != nil {
 return nil, err
 }
+
+filtered := make([]TrialEvent, 0, len(events))
 for i := range events {
+if strings.TrimSpace(events[i].Title) == "" {
+continue
+}
+// Enforce radius guard with small 15% buffer if model returned a distant event
+if req.MaxMiles > 0 && events[i].DistanceMiles > int(float64(req.MaxMiles)*1.15) {
+continue
+}
 if strings.TrimSpace(events[i].ID) == "" {
 events[i].ID = fmt.Sprintf("%s-%d", strings.ReplaceAll(site.Domain, ".", "-"), i+1)
 }
+evState := extractStateFromLocation(events[i].CityState)
+fallbackReg := stateScopedURLForSite(site, evState)
+if strings.TrimSpace(events[i].RegistrationURL) == "" {
+events[i].RegistrationURL = fallbackReg
+} else {
 events[i].RegistrationURL = normalizeRegistrationURL(site.Label, events[i].RegistrationURL)
+}
 if strings.TrimSpace(events[i].RegistrationSite) == "" {
 events[i].RegistrationSite = site.Label
 }
 events[i].NeededForDogs = matchDogsForSports(req.Dogs, events[i].SportsOffered)
+filtered = append(filtered, events[i])
 }
-return events, nil
+return filtered, nil
 }
 
 func canonicalEventKey(ev TrialEvent) string {
@@ -483,11 +972,15 @@ continue
 fuzzyMatchedIdx := -1
 tNorm := strings.ToLower(strings.Join(strings.Fields(ev.Title), " "))
 dNorm := strings.ToLower(strings.Join(strings.Fields(dashNorm.Replace(ev.DateRange)), " "))
-if tNorm != "" && dNorm != "" {
+cNorm := strings.ToLower(strings.Join(strings.Fields(ev.CityState), " "))
+hNorm := strings.ToLower(strings.Join(strings.Fields(ev.HostClub), " "))
+if dNorm != "" {
 for idx, existing := range merged {
 exT := strings.ToLower(strings.Join(strings.Fields(existing.Title), " "))
 exD := strings.ToLower(strings.Join(strings.Fields(dashNorm.Replace(existing.DateRange)), " "))
-if exT == tNorm && exD == dNorm {
+exC := strings.ToLower(strings.Join(strings.Fields(existing.CityState), " "))
+exH := strings.ToLower(strings.Join(strings.Fields(existing.HostClub), " "))
+if exD == dNorm && (exT == tNorm || (hNorm != "" && exH == hNorm && exC == cNorm)) {
 fuzzyMatchedIdx = idx
 break
 }
@@ -539,11 +1032,15 @@ return nil
 
 headReq, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 if err == nil {
-headReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; TitleQuestLinkChecker/1.0)")
+headReq.Header.Set("User-Agent", browserUserAgent)
 if resp, hErr := client.Do(headReq); hErr == nil {
 _ = resp.Body.Close()
 if resp.StatusCode >= 200 && resp.StatusCode < 400 {
 return true, fmt.Sprintf("%d", resp.StatusCode)
+}
+// Cloudflare / WAF bot blocks on datacenter IPs return 403/429 even when valid in user browsers
+if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+return true, fmt.Sprintf("waf_protected_%d", resp.StatusCode)
 }
 if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode >= 500 {
 return false, fmt.Sprintf("http_%d", resp.StatusCode)
@@ -555,7 +1052,7 @@ getReq, gErr := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 if gErr != nil {
 return false, "request_error"
 }
-getReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; TitleQuestLinkChecker/1.0)")
+getReq.Header.Set("User-Agent", browserUserAgent)
 resp, doErr := client.Do(getReq)
 if doErr != nil {
 return false, "unreachable"
@@ -566,12 +1063,33 @@ _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 if resp.StatusCode >= 200 && resp.StatusCode < 400 {
 return true, fmt.Sprintf("%d", resp.StatusCode)
 }
+if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+return true, fmt.Sprintf("waf_protected_%d", resp.StatusCode)
+}
 return false, fmt.Sprintf("http_%d", resp.StatusCode)
 }
 
-func verifyEventLinks(ctx context.Context, events []AgentEventResult) ([]AgentEventResult, int) {
+func fallbackPortalForEvent(item AgentEventResult, sitesByDomain map[string]LearnedSiteSource) string {
+evState := extractStateFromLocation(item.CityState)
+for _, dom := range item.MatchedBySites {
+if s, ok := sitesByDomain[strings.ToLower(dom)]; ok {
+return stateScopedURLForSite(s, evState)
+}
+}
+if evState != "" {
+return "https://showdogcentral.com/events?state=" + url.QueryEscape(evState)
+}
+return ""
+}
+
+func verifyEventLinks(ctx context.Context, events []AgentEventResult, sites []LearnedSiteSource) ([]AgentEventResult, int) {
 if len(events) == 0 {
 return events, 0
+}
+
+sitesByDomain := make(map[string]LearnedSiteSource, len(sites))
+for _, s := range sites {
+sitesByDomain[strings.ToLower(s.Domain)] = s
 }
 
 type checkRes struct {
@@ -596,7 +1114,7 @@ defer func() { <-sem }()
 pCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 defer cancel()
 
-candidates := make([]string, 0, 1+len(item.AlternateURLs))
+candidates := make([]string, 0, 2+len(item.AlternateURLs))
 if strings.TrimSpace(item.RegistrationURL) != "" {
 candidates = append(candidates, strings.TrimSpace(item.RegistrationURL))
 }
@@ -605,6 +1123,9 @@ a := strings.TrimSpace(alt)
 if a != "" && !containsFold(candidates, a) {
 candidates = append(candidates, a)
 }
+}
+if fb := fallbackPortalForEvent(item, sitesByDomain); fb != "" && !containsFold(candidates, fb) {
+candidates = append(candidates, fb)
 }
 
 var aliveList []string
@@ -679,6 +1200,7 @@ byDomain[strings.ToLower(rep.Domain)] = rep
 }
 
 now := time.Now().UTC()
+var touched []LearnedSiteSource
 for i := range agentSources {
 rep, ok := byDomain[strings.ToLower(agentSources[i].Domain)]
 if !ok {
@@ -686,7 +1208,7 @@ continue
 }
 agentSources[i].LastStatus = rep.Status
 agentSources[i].LastSearched = now
-isPortalFallback := strings.HasPrefix(rep.Status, "portal_link_only")
+isPortalFallback := strings.HasPrefix(rep.Status, "portal_link_only") || strings.HasPrefix(rep.Status, "error:")
 delta := 0.0
 if !isPortalFallback {
 agentSources[i].EventsFound += rep.RawFound
@@ -694,7 +1216,7 @@ agentSources[i].UniqueWins += rep.UniqueAdded
 agentSources[i].DupHits += rep.MergedDups
 delta = float64(rep.UniqueAdded)*0.12 - float64(rep.MergedDups)*0.03
 if rep.RawFound == 0 {
-delta -= 0.05
+delta -= 0.03
 }
 }
 nextScore := agentSources[i].TrustScore + delta
@@ -704,8 +1226,17 @@ nextScore = 0.25
 nextScore = 5.0
 }
 agentSources[i].TrustScore = nextScore
+touched = append(touched, agentSources[i])
 }
-persistSourcesLocked()
+
+persistLocalJSONLocked()
+if hasPostgresPool() && len(touched) > 0 {
+ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+defer cancel()
+for _, s := range touched {
+_ = upsertSourceToPostgres(ctx, s)
+}
+}
 }
 
 func collectAllSeenJudges(dogs []aiTrialDogInput) map[string]bool {
@@ -773,7 +1304,7 @@ reasons = append(reasons, fmt.Sprintf("%d unseen judge(s)", unseenCount))
 }
 
 closeLower := strings.ToLower(ev.ClosesIn)
-if strings.Contains(closeLower, "soon") || strings.Contains(closeLower, "today") || strings.Contains(closeLower, "closes") {
+if strings.Contains(closeLower, "soon") || strings.Contains(closeLower, "today") || (strings.Contains(closeLower, "closes") && !strings.Contains(closeLower, "closed")) {
 score += 15
 reasons = append(reasons, "Entry window active ("+ev.ClosesIn+")")
 }
@@ -831,7 +1362,7 @@ dispHr = hr - 12
 calAdditions = append(calAdditions, ScheduledRunItem{
 ID:              fmt.Sprintf("agent-cal-%d-%d", time.Now().UnixNano(), len(calAdditions)+1),
 EventName:       ev.Title,
-DayLabel:        dayLabel,
+DayLabel:        firstNonEmpty(ev.DateRange, dayLabel),
 RingNumber:      "TBD",
 TimeDisplay:     fmt.Sprintf("%d:%02d %s", dispHr, mn, ampm),
 MinutesFromMid:  slotMin,
@@ -847,10 +1378,25 @@ AssignedHandler: "Me",
 return events, alerts, calAdditions
 }
 
-func registerSmartEventAgentRoutes(mux *http.ServeMux) {
-mux.HandleFunc("GET /api/v1/trials/agent/sources", func(w http.ResponseWriter, r *http.Request) {
+func registerSmartEventAgentRoutes(mux *http.ServeMux, repo ...*db.Repository) {
+if len(repo) > 0 && repo[0] != nil {
+agentRepo = repo[0]
+}
+
 agentMu.Lock()
 ensureSourcesLoadedLocked()
+agentMu.Unlock()
+
+mux.HandleFunc("GET /api/v1/trials/agent/sources", func(w http.ResponseWriter, r *http.Request) {
+agentMu.Lock()
+if hasPostgresPool() {
+if pgList, err := loadSourcesFromPostgres(r.Context()); err == nil && len(pgList) > 0 {
+agentSources = pgList
+syncMissingSeedsLocked()
+}
+} else {
+ensureSourcesLoadedLocked()
+}
 out := append([]LearnedSiteSource(nil), agentSources...)
 agentMu.Unlock()
 
@@ -858,8 +1404,14 @@ sort.Slice(out, func(i, j int) bool {
 return out[i].TrustScore > out[j].TrustScore
 })
 
+storageMode := "json_fallback"
+if hasPostgresPool() {
+storageMode = "postgresql"
+}
+
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(map[string]any{
+"storage": storageMode,
 "sources": out,
 })
 })
@@ -904,6 +1456,9 @@ agentSources[i].TrustScore = 1.5
 } else {
 agentSources[i].TrustScore += 0.25
 }
+if agentSources[i].TrustScore > 5.0 {
+agentSources[i].TrustScore = 5.0
+}
 saved = agentSources[i]
 updated = true
 break
@@ -925,13 +1480,58 @@ CreatedAt:   time.Now().UTC(),
 }
 agentSources = append(agentSources, saved)
 }
-persistSourcesLocked()
+persistLocalJSONLocked()
 agentMu.Unlock()
+
+if hasPostgresPool() {
+if err := upsertSourceToPostgres(r.Context(), saved); err != nil {
+http.Error(w, "failed to persist source to PostgreSQL: "+err.Error(), http.StatusInternalServerError)
+return
+}
+}
 
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(map[string]any{
-"source":  saved,
-"updated": updated,
+"source":    saved,
+"updated":   updated,
+"persisted": hasPostgresPool(),
+})
+})
+
+mux.HandleFunc("DELETE /api/v1/trials/agent/sources", func(w http.ResponseWriter, r *http.Request) {
+dom := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("domain")), "www."))
+if dom == "" {
+http.Error(w, "domain query parameter is required", http.StatusBadRequest)
+return
+}
+
+agentMu.Lock()
+ensureSourcesLoadedLocked()
+filtered := make([]LearnedSiteSource, 0, len(agentSources))
+removed := false
+for _, s := range agentSources {
+if strings.EqualFold(s.Domain, dom) {
+removed = true
+continue
+}
+filtered = append(filtered, s)
+}
+agentSources = filtered
+persistLocalJSONLocked()
+agentMu.Unlock()
+
+if hasPostgresPool() {
+if err := deleteSourceFromPostgres(r.Context(), dom); err != nil {
+http.Error(w, "failed to delete source from PostgreSQL: "+err.Error(), http.StatusInternalServerError)
+return
+}
+}
+
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(map[string]any{
+"status":  "deleted",
+"domain":  dom,
+"removed": removed,
 })
 })
 
@@ -943,6 +1543,7 @@ return
 }
 dom := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fb.Domain), "www."))
 
+var updatedSite *LearnedSiteSource
 agentMu.Lock()
 ensureSourcesLoadedLocked()
 for i := range agentSources {
@@ -954,11 +1555,17 @@ agentSources[i].TrustScore += 0.20
 if agentSources[i].TrustScore > 5.0 {
 agentSources[i].TrustScore = 5.0
 }
+cp := agentSources[i]
+updatedSite = &cp
 break
 }
 }
-persistSourcesLocked()
+persistLocalJSONLocked()
 agentMu.Unlock()
+
+if updatedSite != nil && hasPostgresPool() {
+_ = upsertSourceToPostgres(r.Context(), *updatedSite)
+}
 
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(map[string]any{"status": "recorded"})
@@ -972,11 +1579,17 @@ return
 }
 
 agentMu.Lock()
-sites := rankSitesForQueryWithOriginLocked(req.SportsNeeded, req.State, req.OriginLocation, req.MaxSites)
+if hasPostgresPool() {
+if pgList, err := loadSourcesFromPostgres(r.Context()); err == nil && len(pgList) > 0 {
+agentSources = pgList
+syncMissingSeedsLocked()
+}
+}
+sites, targetStates := rankSitesForQueryWithOriginLocked(req.SportsNeeded, req.State, req.OriginLocation, req.MaxMiles, req.MaxSites)
 agentMu.Unlock()
 
 apiKey := resolveGeminiAPIKey()
-ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+ctx, cancel := context.WithTimeout(r.Context(), 42*time.Second)
 defer cancel()
 
 type siteJobOut struct {
@@ -985,7 +1598,7 @@ events []TrialEvent
 status string
 }
 
-const workerCount = 3
+const workerCount = 4
 jobs := make(chan LearnedSiteSource, len(sites))
 resultsCh := make(chan siteJobOut, len(sites))
 
@@ -995,12 +1608,12 @@ wg.Add(1)
 go func() {
 defer wg.Done()
 for s := range jobs {
-sCtx, sCancel := context.WithTimeout(ctx, 24*time.Second)
-snippet := fetchSiteSnippet(sCtx, s.StartURL)
+sCtx, sCancel := context.WithTimeout(ctx, 28*time.Second)
+snippet := fetchTargetedSiteSnippets(sCtx, s, targetStates)
 var evs []TrialEvent
 status := "ok"
 if apiKey != "" {
-found, err := searchSingleSiteWithGemini(sCtx, apiKey, s, req, snippet)
+found, err := searchSingleSiteWithGemini(sCtx, apiKey, s, req, targetStates, snippet)
 if err != nil {
 status = "error: " + err.Error()
 } else {
@@ -1009,19 +1622,23 @@ status = fmt.Sprintf("searched (%d)", len(found))
 }
 } else {
 status = "portal_link_only (no GEMINI_API_KEY)"
+primarySt := ""
+if len(targetStates) > 0 {
+primarySt = targetStates[0]
+}
 evs = []TrialEvent{
 {
 ID:               "portal-" + strings.ReplaceAll(s.Domain, ".", "-"),
 Title:            fmt.Sprintf("%s Targeted Search (%s)", s.Label, s.Domain),
 HostClub:         s.Label,
-CityState:        firstNonEmpty(req.OriginLocation, req.State, "All Regions"),
+CityState:        firstNonEmpty(req.OriginLocation, strings.Join(targetStates, "/"), "All Regions"),
 DateRange:        "Live Calendar",
 ClosesIn:         "Check Site",
 SportsOffered:    firstNonEmptySlice(s.SportsHint, req.SportsNeeded),
 NeededForDogs:    matchDogsForSports(req.Dogs, firstNonEmptySlice(s.SportsHint, req.SportsNeeded)),
 AIMatchReason:    fmt.Sprintf("Targeted site source (%s) — ranked at trust %.2f.", s.Domain, s.TrustScore),
 RegistrationSite: s.Label,
-RegistrationURL:  s.StartURL,
+RegistrationURL:  stateScopedURLForSite(s, primarySt),
 },
 }
 }
@@ -1049,7 +1666,20 @@ statusByDomain[out.domain] = out.status
 }
 
 deduped, statsMap := deconflictSiteEvents(perSiteEvents)
-deduped, deadLinksFiltered := verifyEventLinks(ctx, deduped)
+deduped, deadLinksFiltered := verifyEventLinks(ctx, deduped, sites)
+
+// Sort closest/upcoming matches first when distance is available
+sort.SliceStable(deduped, func(i, j int) bool {
+di, dj := deduped[i].DistanceMiles, deduped[j].DistanceMiles
+if di > 0 && dj > 0 && di != dj {
+return di < dj
+}
+if (di > 0) != (dj > 0) {
+return di > 0
+}
+return deduped[i].UrgencyScore > deduped[j].UrgencyScore
+})
+
 deduped, proactiveAlerts, calendarAdditions := enrichUrgencyAndCalendar(req, deduped)
 
 reports := make([]SiteSearchReport, 0, len(sites))
@@ -1061,13 +1691,14 @@ stPair := statsMap[s.Domain]
 totalRaw += rawN
 totalMergedDups += stPair[1]
 reports = append(reports, SiteSearchReport{
-Domain:      s.Domain,
-Label:       s.Label,
-TrustScore:  s.TrustScore,
-RawFound:    rawN,
-UniqueAdded: stPair[0],
-MergedDups:  stPair[1],
-Status:      statusByDomain[s.Domain],
+Domain:       s.Domain,
+Label:        s.Label,
+TrustScore:   s.TrustScore,
+TargetStates: targetStates,
+RawFound:     rawN,
+UniqueAdded:  stPair[0],
+MergedDups:   stPair[1],
+Status:       statusByDomain[s.Domain],
 })
 }
 
@@ -1076,6 +1707,8 @@ updateSiteStatsAfterSearch(reports)
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(map[string]any{
 "ai_powered":          apiKey != "",
+"persisted_in_db":     hasPostgresPool(),
+"target_states":       targetStates,
 "sites_searched":      len(sites),
 "raw_events_found":    totalRaw,
 "unique_events":       len(deduped),

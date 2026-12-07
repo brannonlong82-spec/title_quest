@@ -65,13 +65,7 @@ stateFilter := strings.ToUpper(strings.TrimSpace(req.State))
 if stateFilter == "ALL" {
 stateFilter = ""
 }
-if stateFilter == "" && strings.Contains(req.OriginLocation, ",") {
-parts := strings.Split(req.OriginLocation, ",")
-cand := strings.ToUpper(strings.TrimSpace(parts[len(parts)-1]))
-if len(cand) == 2 {
-stateFilter = cand
-}
-}
+
 
 var results []verifiedTrialCard
 
@@ -132,6 +126,11 @@ locationLabel = "United States"
 }
 }
 
+showDogCentralURL := "https://showdogcentral.com/events"
+if stateFilter != "" {
+showDogCentralURL = "https://showdogcentral.com/events?state=" + url.QueryEscape(stateFilter)
+}
+
 akcSearchURL := "https://webapps.akc.org/event-search/"
 
 infoDogURL := "https://www.infodog.com/show/state_shows.htm"
@@ -147,6 +146,21 @@ perfDogURL = "https://app.perfdog.com/events?q=" + url.QueryEscape(stateFilter)
 }
 
 allPortals := []verifiedTrialCard{
+{
+ID:               "live-showdogcentral-portal",
+Title:            fmt.Sprintf("Live ShowDogCentral Event Search (%s)", locationLabel),
+HostClub:         "ShowDogCentral AKC Events & Judges",
+CityState:        locationLabel,
+DateRange:        "Live Upcoming Dates",
+ClosesIn:         "Real-Time Dates, Judges & PLs",
+SportsOffered:    []string{"conformation", "agility", "rally", "obedience", "scent_work", "fast_cat"},
+NeededForDogs:    matchDogsForSports(req.Dogs, []string{"conformation", "agility", "rally", "obedience", "scent_work", "fast_cat"}),
+AIMatchReason:    "Search upcoming AKC conformation and performance events, judge assignments, and premium lists on ShowDogCentral.",
+RegistrationSite: "ShowDogCentral.com",
+RegistrationURL:  showDogCentralURL,
+IsMajorCluster:   true,
+DataSource:       "live_portal_link",
+},
 {
 ID:               "live-akc-portal",
 Title:            fmt.Sprintf("Live AKC Event Search (%s)", locationLabel),
@@ -222,7 +236,7 @@ dbCount++
 }
 }
 
-statusMsg := fmt.Sprintf("Showing %d verified schedule entries + live AKC, InfoDog, BaRay & PerfDog portals for %s", dbCount, locationLabel)
+statusMsg := fmt.Sprintf("Showing %d verified schedule entries + live ShowDogCentral, AKC, InfoDog, BaRay & PerfDog portals for %s", dbCount, locationLabel)
 
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{
@@ -263,7 +277,9 @@ case strings.Contains(u, "perfdog"):
 return "PerfDog.com"
 case strings.Contains(u, "eagerdog"):
 return "Eager Dog"
-case strings.Contains(u, "akc.org"):
+case strings.Contains(u, "showdogcentral"):
+		return "ShowDogCentral.com"
+	case strings.Contains(u, "akc.org"):
 return "AKC.org"
 default:
 return "Official Portal"
