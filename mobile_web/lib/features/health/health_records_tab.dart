@@ -375,7 +375,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                       controller: rawTextCtrl,
                       maxLines: 3,
                       decoration: const InputDecoration(
-                        labelText: 'Or paste OFA / Embark / Vet summary text (optional)',
+                        labelText: 'Or paste K9-Data / OFA URL or copied test results',
                         hintText: 'e.g. GR-113404F26F-VPI, Rabies 3-Yr 2026-05-10...',
                         border: OutlineInputBorder(),
                         isDense: true,
@@ -495,11 +495,19 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                           ),
                         ),
                       if (recs.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
+                        Container(
+                          margin: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFCBD5E1)),
+                          ),
                           child: Text(
-                            'No individual medical or OFA items were detected on this document.',
-                            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                            (extractedResult?['extraction_notice'] ?? '').toString().trim().isNotEmpty
+                                ? (extractedResult!['extraction_notice']).toString().trim()
+                                : 'No individual medical or OFA items were detected on this document.',
+                            style: const TextStyle(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
                           ),
                         )
                       else ...[
@@ -612,7 +620,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     final requiredCount = (audit['required_count'] as num?)?.toInt() ?? checklist.length;
     final chicEligible = audit['chic_eligible'] == true;
     final chicNum = (audit['chic_number'] ?? '').toString().trim();
-    final breed = _dogBreedOf(dog);
+    final rawBreed = _dogBreedOf(dog);
+    final breed = rawBreed
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+        .join(' ');
 
     if (checklist.isEmpty && dueAlerts.isEmpty) return const SizedBox.shrink();
 

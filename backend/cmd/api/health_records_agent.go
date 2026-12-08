@@ -7,6 +7,7 @@ import (
 "fmt"
 "io"
 "net/http"
+"net/url"
 "regexp"
 "strings"
 "time"
@@ -15,10 +16,12 @@ import (
 )
 
 var (
-reOFACertCode = regexp.MustCompile(`\b([A-Z]{2,4}-(?:CA|EL|PA|TH|EYE|DNA)?\d{3,8}[A-Z0-9/-]*)\b`)
-reOFADetail   = regexp.MustCompile(`^([A-Z]{2,4})-(?:(CA|EL|PA|TH|EYE))?(\d+)([EGFN])?(\d{2})([MF])(?:-(VPI|PI|NOPI))?$`)
-reCHICCode    = regexp.MustCompile(`(?i)\bCHIC\s*#?\s*(\d{4,8})\b`)
-reNonDigits   = regexp.MustCompile(`\D+`)
+reOFACertCode  = regexp.MustCompile(`\b([A-Z]{2,4}-(?:CA|EL|PA|TH|EYE|DNA|LP|DM|ICH|PRA)?\d{2,8}[A-Z0-9/-]*)\b`)
+reOFADetail    = regexp.MustCompile(`^([A-Z]{2,4})-(?:(CA|EL|PA|TH|EYE))?(\d+)([EGFN])?(\d{2})([MF])(?:-(VPI|PI|NOPI))?$`)
+reCHICCode     = regexp.MustCompile(`(?i)\bCHIC\s*#?\s*(\d{4,8})\b`)
+reNonDigits    = regexp.MustCompile(`\D+`)
+reISOChip      = regexp.MustCompile(`\b(9\d{14})\b`)
+reFirstHTTPURL = regexp.MustCompile(`https?://[^\s"'<>]+`)
 )
 
 type HealthAuditRequest struct {
@@ -59,6 +62,7 @@ DetectedAKCNumber string            `json:"detected_akc_number,omitempty"`
 DetectedMicrochip string            `json:"detected_microchip,omitempty"`
 CHICNumber        string            `json:"chic_number,omitempty"`
 VendorOrClinic    string            `json:"vendor_or_clinic,omitempty"`
+ExtractionNotice  string            `json:"extraction_notice,omitempty"`
 IdentityWarnings  []string          `json:"identity_warnings"`
 Records           []healthRecordDTO `json:"records"`
 }
@@ -123,7 +127,7 @@ if lowType == "" || lowType == "health_record" {
 switch {
 case strings.Contains(lowTitle, "ofa") || strings.Contains(lowTitle, "hip") || strings.Contains(lowTitle, "elbow") || strings.Contains(lowTitle, "caer") || strings.Contains(lowTitle, "cardiac") || strings.Contains(lowTitle, "chic") || strings.Contains(lowTitle, "patella") || strings.Contains(lowTitle, "thyroid"):
 rec.RecordType = "ofa_clearance"
-case strings.Contains(lowTitle, "dna") || strings.Contains(lowTitle, "embark") || strings.Contains(lowTitle, "genetic") || strings.Contains(lowTitle, "mdr1") || strings.Contains(lowTitle, "prcd") || strings.Contains(lowTitle, "ict") || strings.Contains(lowTitle, "eic"):
+case strings.Contains(lowTitle, "dna") || strings.Contains(lowTitle, "embark") || strings.Contains(lowTitle, "genetic") || strings.Contains(lowTitle, "mdr1") || strings.Contains(lowTitle, "prcd") || strings.Contains(lowTitle, "ict") || strings.Contains(lowTitle, "ich") || strings.Contains(lowTitle, "eic") || strings.Contains(lowTitle, "ncl"):
 rec.RecordType = "dna_panel"
 case strings.Contains(lowTitle, "rabies") || strings.Contains(lowTitle, "dhpp") || strings.Contains(lowTitle, "da2pp") || strings.Contains(lowTitle, "bordetella") || strings.Contains(lowTitle, "lepto") || strings.Contains(lowTitle, "vacc") || strings.Contains(lowTitle, "titer"):
 rec.RecordType = "vaccine"
@@ -146,28 +150,85 @@ rec.NextDueDate = adm.AddDate(1, 0, 0).Format("2006-01-02")
 }
 }
 
+// checkHealthIdentityMismatch only warns when a DIFFERENT microchip, AKC #, or dog name is detected.
+// Documents or URLs that simply omit a microchip/AKC # do not trigger false alarms.
 func checkHealthIdentityMismatch(req HealthAuditRequest, detectedAKC, detectedChip, detectedName, textBlob string) []string {
 var warnings []string
-upperBlob := strings.ToUpper(textBlob + " " + detectedAKC + " " + detectedChip + " " + detectedName)
 
 if chip := strings.TrimSpace(req.MicrochipNumber); chip != "" {
 expectedDigits := reNonDigits.ReplaceAllString(chip, "")
 foundDigits := reNonDigits.ReplaceAllString(detectedChip, "")
 if len(expectedDigits) >= 9 {
 if len(foundDigits) >= 9 && foundDigits != expectedDigits {
-warnings = append(warnings, fmt.Sprintf("Microchip mismatch: document lists %s, but selected dog has %s.", detectedChip, chip))
-} else if len(foundDigits) == 0 && len(strings.TrimSpace(textBlob)) > 0 && !strings.Contains(reNonDigits.ReplaceAllString(upperBlob, ""), expectedDigits) {
-warnings = append(warnings, "Selected dog's microchip ("+chip+") was not found on this record.")
+warnings = append(warnings, fmt.Sprintf("Microchip mismatch: document lists %s, but %s has %s.", detectedChip, firstNonEmpty(req.CallName, "selected dog"), chip))
+} else if len(foundDigits) == 0 {
+for _, m := range reISOChip.FindAllStringSubmatch(textBlob, 4) {
+if len(m) > 1 && m[1] != expectedDigits {
+warnings = append(warnings, fmt.Sprintf("Microchip mismatch: document contains %s, but %s has %s.", m[1], firstNonEmpty(req.CallName, "selected dog"), chip))
+break
 }
 }
 }
+}
+}
+
 if akc := strings.ToUpper(strings.TrimSpace(req.AKCNumber)); akc != "" {
 detAKC := strings.ToUpper(strings.TrimSpace(detectedAKC))
-if detAKC != "" && detAKC != akc {
-warnings = append(warnings, fmt.Sprintf("AKC # mismatch: document lists %s, but selected dog has %s.", detAKC, akc))
+if detAKC != "" && detAKC != akc && !strings.Contains(detAKC, akc) && !strings.Contains(akc, detAKC) {
+warnings = append(warnings, fmt.Sprintf("AKC # mismatch: document lists %s, but %s has %s.", detAKC, firstNonEmpty(req.CallName, "selected dog"), akc))
 }
 }
+
+detName := strings.TrimSpace(detectedName)
+if detName != "" && (strings.TrimSpace(req.CallName) != "" || strings.TrimSpace(req.RegisteredName) != "") {
+known := strings.ToLower(req.CallName + " " + req.RegisteredName)
+words := strings.Fields(strings.ToLower(regexp.MustCompile(`[^a-zA-Z0-9\s]+`).ReplaceAllString(detName, " ")))
+hasSignificantWords := false
+matchedAnyWord := false
+for _, w := range words {
+if len(w) >= 3 && w != "the" && w != "for" && w != "and" && w != "dog" {
+hasSignificantWords = true
+if strings.Contains(known, w) {
+matchedAnyWord = true
+break
+}
+}
+}
+if hasSignificantWords && !matchedAnyWord {
+warnings = append(warnings, fmt.Sprintf("Name check: document appears to be for \"%s\", while selected dog is %s.", detName, firstNonEmpty(req.RegisteredName, req.CallName)))
+}
+}
+
 return warnings
+}
+
+func fetchHealthURLPageContext(ctx context.Context, targetURL string) string {
+var sections []string
+if rich := fetchRichEventPageContext(ctx, targetURL); strings.TrimSpace(rich) != "" {
+sections = append(sections, rich)
+}
+
+client := &http.Client{Timeout: 10 * time.Second}
+httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+if err == nil {
+httpReq.Header.Set("User-Agent", browserUserAgent)
+httpReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+if resp, doErr := client.Do(httpReq); doErr == nil {
+defer resp.Body.Close()
+if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+if bodyBytes, rErr := io.ReadAll(io.LimitReader(resp.Body, 1536*1024)); rErr == nil {
+structured := stripHTMLToText(string(bodyBytes))
+if len(structured) > 12000 {
+structured = structured[:12000]
+}
+if strings.TrimSpace(structured) != "" {
+sections = append(sections, "Structured Page Lines:\n"+structured)
+}
+}
+}
+}
+}
+return strings.Join(sections, "\n\n")
 }
 
 func chicSpecsForBreed(breed string) []struct {
@@ -343,7 +404,7 @@ SupersededCount:  superseded,
 }
 }
 
-func extractMedicalWithGemini(ctx context.Context, apiKey, rawText, imageBase64, mimeType string) (*HealthAgentExtractResponse, error) {
+func extractMedicalWithGemini(ctx context.Context, apiKey string, dogCtx HealthAuditRequest, targetURL, fetchedURLText, rawText, imageBase64, mimeType string) (*HealthAgentExtractResponse, error) {
 model := readEnvValue("GEMINI_VISION_MODEL")
 if model == "" {
 model = readEnvValue("GEMINI_MODEL")
@@ -352,21 +413,29 @@ if model == "" {
 model = "gemini-3.5-flash-lite"
 }
 
-prompt := `You are a precision veterinary, OFA health clearance, CHIC, and canine genetic DNA extractor.
-Split multi-item vet invoices, vaccine histories, OFA reports, or DNA panels into distinct structured items in "records".
+appNum := ""
+if targetURL != "" {
+if u, err := url.Parse(targetURL); err == nil {
+appNum = strings.TrimSpace(u.Query().Get("appnum"))
+}
+}
+
+prompt := `You are a precision veterinary, OFA health clearance, K9-Data, CHIC, and canine genetic DNA extractor.
+CRITICAL ACCURACY RULE: NEVER invent, guess, or fabricate health clearances, certificate numbers, or dates. Only extract tests explicitly present in the provided text/image/webpage or verified verbatim via Google Search for the exact URL / OFA appnum / registered dog below. If no specific test results are readable, return "records": [].
+Split multi-item vet invoices, vaccine histories, OFA tables, K9-Data clearances, or DNA panels into distinct structured items in "records".
 For vaccines, note whether 1-year or 3-year duration applies and calculate next_due_date (YYYY-MM-DD) if shown or standard.
-For OFA clearances, capture exact OFA certificate strings (e.g. GR-113404F26F-VPI) in cert_number and ratings (Excellent, Good, Fair, Normal, Clear, Carrier) in result_or_status.
-Return ONLY a valid JSON object matching this exact schema:
+For OFA clearances, capture exact OFA certificate strings (e.g. GR-113404F26F-VPI, GR-EL..., GR-EYE..., GR-CA...) in cert_number and ratings (Excellent, Good, Fair, Normal, Clear, Carrier, Equivocal) in result_or_status.
+Return ONLY a valid JSON object matching this exact schema (no markdown prose outside JSON):
 {
-  "detected_dog_name": "Registered or Call Name on document",
+  "detected_dog_name": "Registered or Call Name on document (empty if not shown)",
   "detected_akc_number": "AKC or registry number if present",
   "detected_microchip": "Microchip number if present",
   "chic_number": "CHIC number if present",
-  "vendor_or_clinic": "OFA, Veterinary Clinic, Embark, UC Davis, etc.",
+  "vendor_or_clinic": "OFA, K9-Data, Veterinary Clinic, Embark, UC Davis, etc.",
   "records": [
     {
       "record_type": "ofa_clearance | dna_panel | vaccine | vet_exam",
-      "title": "Specific Test or Vaccine Name (e.g. OFA Hips, CAER Eye Exam, Rabies 3-Yr, 4Dx Heartworm)",
+      "title": "Specific Test or Vaccine Name (e.g. OFA Hips, OFA Elbows, CAER Eye Exam, OFA Cardiac, Rabies 3-Yr)",
       "result_or_status": "Result, Grade, or Administered",
       "cert_number": "OFA / Cert / Lot #",
       "administered_date": "YYYY-MM-DD",
@@ -375,10 +444,25 @@ Return ONLY a valid JSON object matching this exact schema:
     }
   ]
 }`
+
+if targetURL != "" {
+prompt += fmt.Sprintf("\n\nTarget Registry / Health URL: %s", targetURL)
+if appNum != "" {
+prompt += fmt.Sprintf("\nOFA Application Number (appnum): %s", appNum)
+}
+if dogCtx.RegisteredName != "" || dogCtx.AKCNumber != "" || dogCtx.CallName != "" {
+prompt += fmt.Sprintf("\nSelected Dog Context (use ONLY to locate/confirm matching public records for this URL, NEVER invent tests): Call=%s | Registered=%s | Breed=%s | AKC=%s",
+dogCtx.CallName, dogCtx.RegisteredName, dogCtx.Breed, dogCtx.AKCNumber)
+}
+}
+if strings.TrimSpace(fetchedURLText) != "" {
+prompt += "\n\nFetched Webpage Text:\n" + fetchedURLText
+}
 if strings.TrimSpace(rawText) != "" {
-prompt += "\n\nDocument Text:\n" + rawText
+prompt += "\n\nUser Input Text:\n" + rawText
 }
 
+callOnce := func(withSearch bool) (*HealthAgentExtractResponse, error) {
 parts := []map[string]any{{"text": prompt}}
 if strings.TrimSpace(imageBase64) != "" {
 mt := strings.TrimSpace(mimeType)
@@ -393,15 +477,25 @@ parts = append(parts, map[string]any{
 })
 }
 
+genCfg := map[string]any{
+"temperature": 0.1,
+}
+if !withSearch {
+genCfg["responseMimeType"] = "application/json"
+}
+
 payload := map[string]any{
 "contents": []map[string]any{
 {"role": "user", "parts": parts},
 },
-"generationConfig": map[string]any{
-"temperature":      0.1,
-"responseMimeType": "application/json",
-},
+"generationConfig": genCfg,
 }
+if withSearch {
+payload["tools"] = []map[string]any{
+{"google_search": map[string]any{}},
+}
+}
+
 rawBody, err := json.Marshal(payload)
 if err != nil {
 return nil, err
@@ -452,6 +546,14 @@ if err := json.Unmarshal([]byte(objStr), &out); err != nil {
 return nil, err
 }
 return &out, nil
+}
+
+if targetURL != "" && strings.TrimSpace(imageBase64) == "" {
+if res, err := callOnce(true); err == nil && res != nil && len(res.Records) > 0 {
+return res, nil
+}
+}
+return callOnce(false)
 }
 
 func registerHealthRecordsAgentRoutes(mux *http.ServeMux, repo *db.Repository) {
@@ -544,13 +646,27 @@ writeJSONError(w, http.StatusServiceUnavailable, "GEMINI_API_KEY is not configur
 return
 }
 
-ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+ctx, cancel := context.WithTimeout(r.Context(), 36*time.Second)
 defer cancel()
 
-extracted, err := extractMedicalWithGemini(ctx, apiKey, req.RawText, cleanB64, req.MimeType)
+detectedURL := ""
+fetchedURLText := ""
+if m := reFirstHTTPURL.FindString(req.RawText); m != "" {
+detectedURL = strings.TrimRight(m, ".,;)")
+fetchCtx, fCancel := context.WithTimeout(ctx, 10*time.Second)
+fetchedURLText = fetchHealthURLPageContext(fetchCtx, detectedURL)
+fCancel()
+}
+
+extracted, err := extractMedicalWithGemini(ctx, apiKey, req.HealthAuditRequest, detectedURL, fetchedURLText, req.RawText, cleanB64, req.MimeType)
 if err != nil {
 writeJSONError(w, http.StatusBadGateway, "medical extraction failed: "+err.Error())
 return
+}
+
+sourceRef := strings.TrimSpace(req.SourceReference)
+if detectedURL != "" && (sourceRef == "" || sourceRef == "Pasted Medical Text") {
+sourceRef = detectedURL
 }
 
 nowISO := time.Now().UTC().Format(time.RFC3339)
@@ -569,17 +685,30 @@ rec.Notes = "Clinic / Registry: " + extracted.VendorOrClinic + "\n" + rec.Notes
 }
 }
 rec.SourceSystem = firstNonEmpty(req.SourceSystem, "health_agent_ocr")
-rec.SourceReference = req.SourceReference
+rec.SourceReference = sourceRef
 rec.ImportedAt = nowISO
 normalizeHealthRecordWithAgent(rec)
 }
 
+if len(extracted.Records) == 0 && detectedURL != "" {
+lowURL := strings.ToLower(detectedURL)
+if strings.Contains(lowURL, "ofa.org") {
+extracted.ExtractionNotice = "OFA's search page loads clearance tables via live browser scripts that block server reading. Open that OFA page in your browser, copy & paste the test results text into the box above (or upload a screenshot / OFA PDF certificate), and tap Analyze!"
+} else {
+extracted.ExtractionNotice = "This webpage loads its medical records dynamically in the browser and blocked direct server reading. Copy & paste the visible test results text from the page (or upload a screenshot/PDF) above!"
+}
+}
+
+verifyBlob := req.RawText
+if fetchedURLText != "" {
+verifyBlob += "\n" + fetchedURLText
+}
 extracted.IdentityWarnings = checkHealthIdentityMismatch(
 req.HealthAuditRequest,
 extracted.DetectedAKCNumber,
 extracted.DetectedMicrochip,
 extracted.DetectedDogName,
-req.RawText,
+verifyBlob,
 )
 if extracted.IdentityWarnings == nil {
 extracted.IdentityWarnings = []string{}
