@@ -189,7 +189,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                           const SizedBox(height: 4),
                           Text(
                             '• Cancel anytime before $renewalDate and you will NOT be charged.\n'
-                            '• How to cancel in 2 taps: Open Title Quest -> tap your Plan Badge on My Team -> tap "Cancel Anytime" (or cancel via iPhone Settings / Google Play Subscriptions).',
+                            '• How to cancel in 2 taps: Open K9 Atlas -> tap your Plan Badge on My Team -> tap "Cancel Anytime" (or cancel via iPhone Settings / Google Play Subscriptions).',
                             style: const TextStyle(fontSize: 11.5, color: Colors.blueGrey, height: 1.4),
                           ),
                         ],
@@ -281,7 +281,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                       controlAffinity: ListTileControlAffinity.leading,
                       onChanged: (val) => setDialogState(() => agreedToAutoRenew = val ?? false),
                       title: Text(
-                        'I authorize Title Quest to charge my payment method $priceText automatically starting $renewalDate (after my 30-day free trial) and on a recurring basis until I cancel.',
+                        'I authorize K9 Atlas to charge my payment method $priceText automatically starting $renewalDate (after my 30-day free trial) and on a recurring basis until I cancel.',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -403,7 +403,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Title Quest Membership',
+                    'K9 Atlas Membership',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                   ),
                   IconButton(

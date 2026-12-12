@@ -256,7 +256,7 @@ class _AkcEntryPdfSheetState extends State<AkcEntryPdfSheet> {
             pw.Align(
               alignment: pw.Alignment.centerRight,
               child: pw.Text(
-                'Generated via Title Quest • Verify club-specific superintendent box prior to mailing',
+                'Generated via K9 Atlas • Verify club-specific superintendent box prior to mailing',
                 style: const pw.TextStyle(fontSize: 7, color: PdfColors.blueGrey500),
               ),
             ),

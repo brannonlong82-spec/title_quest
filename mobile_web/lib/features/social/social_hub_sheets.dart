@@ -352,7 +352,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
       text: '🏆 ${widget.dogName} (${widget.registeredName}) — Chasing ${widget.titleCode} (${widget.titleName})!\n'
           '📊 ${widget.statsSummary}\n'
           '🐾 ${widget.kennelName}\n\n'
-          '#TitleQuest #AKCDogSports #ShowDog',
+          '#K9 Atlas #AKCDogSports #ShowDog',
     );
     _refreshCanvaStatus();
   }

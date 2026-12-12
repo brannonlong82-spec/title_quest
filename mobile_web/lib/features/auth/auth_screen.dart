@@ -205,7 +205,7 @@ class _AuthScreenState extends State<AuthScreen> {
           const Icon(Icons.emoji_events, size: 44, color: Color(0xFF1E3A8A)),
           const SizedBox(height: 8),
           const Text(
-            'Title Quest',
+            'K9 Atlas',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
           ),

@@ -398,7 +398,7 @@ canvaPKCEMu.Unlock()
 
 if !ok || time.Since(pending.CreatedAt) > 15*time.Minute {
 renderCanvaCallbackHTML(w, http.StatusBadRequest, false,
-"Invalid or expired OAuth state. Please click Connect Canva in Title Quest and try again.", "")
+"Invalid or expired OAuth state. Please click Connect Canva in K9 Atlas and try again.", "")
 return
 }
 
@@ -424,7 +424,7 @@ return
 }
 
 renderCanvaCallbackHTML(w, http.StatusOK, true,
-"Your Canva account is now connected to Title Quest! You can close this browser tab and return to the app.",
+"Your Canva account is now connected to K9 Atlas! You can close this browser tab and return to the app.",
 tok.AccessToken)
 })
 
@@ -524,10 +524,10 @@ html.EscapeString(token),
 
 page := fmt.Sprintf(`<!doctype html>
 <html>
-<head><meta charset="utf-8"><title>%s — Title Quest</title></head>
+<head><meta charset="utf-8"><title>%s — K9 Atlas</title></head>
 <body style="font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;">
   <div style="max-width:460px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,0.08);text-align:center;">
-    <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:%s;color:#fff;font-weight:700;font-size:12px;margin-bottom:12px;">TITLE QUEST • CANVA CONNECT</div>
+    <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:%s;color:#fff;font-weight:700;font-size:12px;margin-bottom:12px;">K9 Atlas • CANVA CONNECT</div>
     <h2 style="margin:0 0 10px;color:#0f172a;">%s</h2>
     <p style="margin:0;color:#334155;line-height:1.5;font-size:15px;">%s</p>
     %s

@@ -94,7 +94,7 @@ Future<void> showTitleBragModal({
                       const Align(
                         alignment: Alignment.centerRight,
                         child: Text(
-                          'Tracked with Title Quest',
+                          'Tracked with K9 Atlas',
                           style: TextStyle(color: Colors.white54, fontSize: 11, fontStyle: FontStyle.italic),
                         ),
                       ),

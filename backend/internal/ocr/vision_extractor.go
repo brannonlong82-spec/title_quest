@@ -245,7 +245,7 @@ model = "gemini-3.5-flash-lite"
 }
 endpoint := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
 
-prompt := `You are a precision document & scorecard extractor for a dog sports, conformation, health clearance, and pedigree app (Title Quest).
+prompt := `You are a precision document & scorecard extractor for a dog sports, conformation, health clearance, and pedigree app (K9 Atlas).
 
 CRITICAL ORIENTATION & HANDWRITING INSTRUCTIONS:
 1. Mentally rotate sideways (90°/270°) or upside-down (180°) photos upright BEFORE reading. Read every corner, margin, ribbon, header, table, circled option, underlined word, and handwritten margin comment.

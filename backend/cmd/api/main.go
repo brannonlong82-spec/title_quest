@@ -66,7 +66,7 @@ mux := http.NewServeMux()
 
 mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 w.Header().Set("Content-Type", "application/json")
-w.Write([]byte(`{"status":"ok","service":"title-quest-api"}`))
+w.Write([]byte(`{"status":"ok","service":"K9 Atlas-api"}`))
 })
 
 // 1. User Registration
@@ -357,7 +357,7 @@ registerTrialRoutes(mux)
 if port == "" {
 port = "8080"
 }
-log.Printf("Title Quest Go API listening on :%s", port)
+log.Printf("K9 Atlas Go API listening on :%s", port)
 log.Fatal(http.ListenAndServe(":"+port, corsMiddleware(mux)))
 }
 

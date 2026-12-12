@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import 'path_title_models.dart';
 
-import '../../core/widgets/k9_tactile_button.dart';
 class GoalPathTrackCard extends StatelessWidget {
   final dynamic dog;
   final List<ShowHistoryItem> history;
@@ -29,6 +28,139 @@ class GoalPathTrackCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: active ? const Color(0xFF16A34A) : const Color(0xFFCBD5E1),
         borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+
+  Widget _buildScentWorkElementSection(BuildContext context, String code) {
+    final List<ScentWorkElementProgress> elements =
+        buildScentWorkElementsForGoal(dog, history, code);
+    if (elements.isEmpty) return const SizedBox.shrink();
+
+    final int earnedElements = elements.where((ScentWorkElementProgress e) => e.isEarned).length;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Required Elements for $code ($earnedElements/4 Elements Earned)',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF1E293B)),
+              ),
+              const Text(
+                '3 Q Legs Each',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.blueGrey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...elements.map((ScentWorkElementProgress el) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: el.isEarned ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '${el.elementName} (${el.code})',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: el.isEarned ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                el.isEarned ? 'TITLE EARNED' : '${el.legsEarned}/3 LEGS',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: el.isEarned ? const Color(0xFF166534) : const Color(0xFF92400E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${el.judgesCount}/2 Judges • Tap leg to view or find trial',
+                          style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: el.legNodes.asMap().entries.map((MapEntry<int, ReqNode> entry) {
+                      final int idx = entry.key;
+                      final ReqNode leg = entry.value;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: leg.isFinished ? () => onTapFinishedNode(leg) : onFindEvent,
+                          child: Tooltip(
+                            message: leg.isFinished
+                                ? '${el.code} Leg ${idx + 1}: Completed'
+                                : '${el.code} Leg ${idx + 1}: Tap to find trial',
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: leg.isFinished ? const Color(0xFF16A34A) : const Color(0xFFF1F5F9),
+                                border: Border.all(
+                                  color: leg.isFinished ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+                                  width: 2,
+                                ),
+                              ),
+                              child: Center(
+                                child: leg.isFinished
+                                    ? const Icon(Icons.check, size: 16, color: Colors.white)
+                                    : Text(
+                                        'L${idx + 1}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF475569),
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
@@ -83,13 +215,11 @@ class GoalPathTrackCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                K9TactileButton(
-  label: 'Brag Card',
-  icon: Icons.auto_awesome,
-  variant: K9TactileVariant.gold,
-  compact: true,
-  onPressed: onOpenBragCard,
-),
+                FilledButton.icon(
+                  onPressed: onOpenBragCard,
+                  icon: const Icon(Icons.auto_awesome, size: 16),
+                  label: const Text('Brag Card'),
+                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -258,6 +388,9 @@ class GoalPathTrackCard extends StatelessWidget {
                 ),
               ),
             ),
+
+            // Nested 4 Elements x 3 Legs Breakdown for SWN / SWA / SWE / SWM
+            if (isScentWorkOverallCode(code)) _buildScentWorkElementSection(context, code),
           ],
         ),
       ),

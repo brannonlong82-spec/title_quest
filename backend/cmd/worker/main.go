@@ -42,7 +42,7 @@ log.Println("DATABASE_URL not set — running in dry-run validation mode")
 }
 
 runSync := func() {
-log.Printf("Starting Title Quest event sync across %d source(s)...", len(sources))
+log.Printf("Starting K9 Atlas event sync across %d source(s)...", len(sources))
 for _, rawSrc := range sources {
 src := strings.TrimSpace(rawSrc)
 if src == "" {

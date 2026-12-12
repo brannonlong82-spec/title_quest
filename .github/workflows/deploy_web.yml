@@ -1,4 +1,4 @@
-name: Deploy Title Quest Web to GitHub Pages
+name: Deploy K9 Atlas Web to GitHub Pages
 
 on:
   push:

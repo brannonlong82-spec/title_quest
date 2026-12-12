@@ -20,14 +20,14 @@ func IsConfigured() bool {
 
 // SendPasswordResetCode sends a 6-digit password reset code via Resend (preferred) or SMTP.
 func SendPasswordResetCode(toEmail, code string) error {
-	subject := "Title Quest — Your Password Reset Code"
+	subject := "K9 Atlas — Your Password Reset Code"
 	plainBody := fmt.Sprintf(
-		"Your Title Quest password reset code is: %s\n\nThis code expires in 15 minutes.\nIf you did not request a password reset, you can safely ignore this email.",
+		"Your K9 Atlas password reset code is: %s\n\nThis code expires in 15 minutes.\nIf you did not request a password reset, you can safely ignore this email.",
 		code,
 	)
 	htmlBody := fmt.Sprintf(`
 		<div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
-			<h2 style="color: #1e3a8a; margin-top: 0;">Title Quest Password Reset</h2>
+			<h2 style="color: #1e3a8a; margin-top: 0;">K9 Atlas Password Reset</h2>
 			<p style="color: #334155; font-size: 15px;">Enter this 6-digit code in the app to reset your password:</p>
 			<div style="background: #f1f5f9; padding: 16px; text-align: center; border-radius: 8px; margin: 20px 0;">
 				<span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #0f172a;">%s</span>
@@ -49,7 +49,7 @@ func sendViaResend(apiKey, toEmail, subject, htmlBody, plainBody string) error {
 	from := strings.TrimSpace(os.Getenv("MAIL_FROM"))
 	if from == "" {
 		// Resend's built-in testing sender (works for sending to your own Resend account email before verifying a domain)
-		from = "Title Quest <onboarding@resend.dev>"
+		from = "K9 Atlas <onboarding@resend.dev>"
 	}
 
 	payload := map[string]any{

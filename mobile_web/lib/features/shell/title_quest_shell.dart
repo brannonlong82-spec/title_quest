@@ -739,7 +739,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
 
     final kennelTitle = (_currentUser?['kennel_name'] as String?)?.isNotEmpty == true
         ? _currentUser!['kennel_name'] as String
-        : (_currentUser?['full_name'] as String? ?? 'Title Quest');
+        : (_currentUser?['full_name'] as String? ?? 'K9 Atlas');
 
     return Scaffold(
       appBar: AppBar(

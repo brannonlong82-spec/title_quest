@@ -1,11 +1,11 @@
 {
-    "name": "title_quest",
-    "short_name": "title_quest",
+    "name": "K9 Atlas",
+    "short_name": "K9 Atlas",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Your dog's entire world in one app",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

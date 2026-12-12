@@ -44,6 +44,145 @@ class ReqNode {
   });
 }
 
+class ScentWorkElementProgress {
+  final String code;
+  final String elementName;
+  final String levelLabel;
+  final int legsEarned;
+  final int legsRequired;
+  final int judgesCount;
+  final List<ReqNode> legNodes;
+
+  const ScentWorkElementProgress({
+    required this.code,
+    required this.elementName,
+    required this.levelLabel,
+    required this.legsEarned,
+    this.legsRequired = 3,
+    required this.judgesCount,
+    required this.legNodes,
+  });
+
+  bool get isEarned => legsEarned >= legsRequired;
+}
+
+const Map<String, List<Map<String, String>>> kScentWorkOverallElements = {
+  'SWN': [
+    {'code': 'SCN', 'element': 'Container', 'level': 'Novice'},
+    {'code': 'SIN', 'element': 'Interior', 'level': 'Novice'},
+    {'code': 'SEN', 'element': 'Exterior', 'level': 'Novice'},
+    {'code': 'SBN', 'element': 'Buried', 'level': 'Novice'},
+  ],
+  'SWA': [
+    {'code': 'SCA', 'element': 'Container', 'level': 'Advanced'},
+    {'code': 'SIA', 'element': 'Interior', 'level': 'Advanced'},
+    {'code': 'SEA', 'element': 'Exterior', 'level': 'Advanced'},
+    {'code': 'SBA', 'element': 'Buried', 'level': 'Advanced'},
+  ],
+  'SWE': [
+    {'code': 'SCE', 'element': 'Container', 'level': 'Excellent'},
+    {'code': 'SIE', 'element': 'Interior', 'level': 'Excellent'},
+    {'code': 'SEE', 'element': 'Exterior', 'level': 'Excellent'},
+    {'code': 'SBE', 'element': 'Buried', 'level': 'Excellent'},
+  ],
+  'SWM': [
+    {'code': 'SCM', 'element': 'Container', 'level': 'Master'},
+    {'code': 'SIM', 'element': 'Interior', 'level': 'Master'},
+    {'code': 'SEM', 'element': 'Exterior', 'level': 'Master'},
+    {'code': 'SBM', 'element': 'Buried', 'level': 'Master'},
+  ],
+};
+
+bool isScentWorkOverallCode(String code) =>
+    kScentWorkOverallElements.containsKey(code.toUpperCase().trim());
+
+bool _historyMatchesElement(ShowHistoryItem h, String elementCode, String elementName, String levelLabel) {
+  final String haystack = '${h.className} ${h.resultBadge} ${h.notes}'.toLowerCase();
+  final String codeLower = elementCode.toLowerCase();
+  final String elemLower = elementName.toLowerCase();
+  final String lvlLower = levelLabel.toLowerCase();
+
+  if (RegExp('\\b$codeLower\\b').hasMatch(haystack)) return true;
+
+  final bool hasElem = haystack.contains(elemLower);
+  if (!hasElem) return false;
+
+  // Match explicit level or default Novice when level isn't typed in the class label
+  if (haystack.contains(lvlLower)) return true;
+  final bool hasOtherLevel = ['novice', 'advanced', 'excellent', 'master', 'detective']
+      .where((String l) => l != lvlLower)
+      .any((String l) => haystack.contains(l));
+  return !hasOtherLevel && lvlLower == 'novice';
+}
+
+List<ScentWorkElementProgress> buildScentWorkElementsForGoal(
+  dynamic dog,
+  List<ShowHistoryItem> allHistory,
+  String overallCode,
+) {
+  final String upper = overallCode.toUpperCase().trim();
+  final List<Map<String, String>> defs = kScentWorkOverallElements[upper] ?? const [];
+  if (defs.isEmpty) return const [];
+
+  final List<ShowHistoryItem> swHistory = allHistory.where((ShowHistoryItem h) {
+    final String sp = h.sport.trim().toLowerCase();
+    if (sp.isEmpty) {
+      return (dog.activeSport ?? '').toString().toLowerCase().contains('scent');
+    }
+    return sp.contains('scent');
+  }).toList();
+
+  return defs.map((Map<String, String> d) {
+    final String elCode = d['code']!;
+    final String elName = d['element']!;
+    final String lvlName = d['level']!;
+
+    final List<ShowHistoryItem> matchingQs = swHistory
+        .where((ShowHistoryItem h) =>
+            (h.isMajorOrQ || h.outcome.toLowerCase() == 'q') &&
+            _historyMatchesElement(h, elCode, elName, lvlName))
+        .toList()
+        .reversed
+        .toList();
+
+    final Set<String> judges = <String>{};
+    for (final ShowHistoryItem q in matchingQs) {
+      final String j = q.judgeName.trim().toLowerCase();
+      if (j.isNotEmpty) judges.add(j);
+    }
+
+    int legsCount = matchingQs.length;
+    if ((dog.targetCode ?? '').toString().toUpperCase() == elCode &&
+        (dog.earned is int) &&
+        (dog.earned as int) > legsCount) {
+      legsCount = dog.earned as int;
+    }
+
+    final List<ReqNode> legNodes = List<ReqNode>.generate(3, (int i) {
+      final bool done = i < legsCount;
+      final ShowHistoryItem? ev = i < matchingQs.length
+          ? matchingQs[i]
+          : (done && matchingQs.isNotEmpty ? matchingQs.last : null);
+      return ReqNode(
+        label: '$elName Leg ${i + 1}',
+        badgeText: '${i + 1}/3',
+        isFinished: done,
+        linkedEvent: ev,
+      );
+    });
+
+    return ScentWorkElementProgress(
+      code: elCode,
+      elementName: elName,
+      levelLabel: lvlName,
+      legsEarned: legsCount,
+      legsRequired: 3,
+      judgesCount: judges.length,
+      legNodes: legNodes,
+    );
+  }).toList();
+}
+
 String logKeyForEvent(ShowHistoryItem? ev, String fallbackTitle) {
   if (ev != null && ev.id.isNotEmpty) return ev.id;
   final String name = (ev?.eventName ?? fallbackTitle).trim();
@@ -65,6 +204,12 @@ int defaultRequiredForCode(String sport, String code) {
       return 400;
     case 'GCHP':
       return 800;
+    case 'SWN':
+    case 'SWA':
+    case 'SWE':
+    case 'SWM':
+      return 12;
+    case 'SWD':
     case 'MX':
     case 'MXJ':
     case 'RM':
@@ -95,6 +240,24 @@ int defaultRequiredForCode(String sport, String code) {
 List<ReqNode> buildNodesForGoal(dynamic dog, List<ShowHistoryItem> allHistory, JsonObj goal) {
   final String sport = (goal['sport'] ?? dog.activeSport ?? 'conformation').toString().toLowerCase();
   final String code = (goal['target_code'] ?? dog.targetCode ?? 'CH').toString().toUpperCase();
+
+  // Overall Scent Work titles (SWN, SWA, SWE, SWM) roll up the 4 required elements
+  if (isScentWorkOverallCode(code)) {
+    final List<ScentWorkElementProgress> elements = buildScentWorkElementsForGoal(dog, allHistory, code);
+    return elements.map((ScentWorkElementProgress el) {
+      final ShowHistoryItem? lastEv = el.legNodes
+          .where((ReqNode n) => n.linkedEvent != null)
+          .map((ReqNode n) => n.linkedEvent!)
+          .lastOrNull;
+      return ReqNode(
+        label: '${el.elementName} (${el.code})',
+        badgeText: '${el.legsEarned}/3',
+        isFinished: el.isEarned,
+        linkedEvent: lastEv,
+      );
+    }).toList();
+  }
+
   final int rawReq = (goal['required_count'] is num) ? (goal['required_count'] as num).toInt() : 0;
   final int reqCount = rawReq > 0 ? rawReq : defaultRequiredForCode(sport, code);
 
@@ -289,7 +452,7 @@ List<ReqNode> buildNodesForGoal(dynamic dog, List<ShowHistoryItem> allHistory, J
     ];
   }
 
-  // 4. STANDARD PERFORMANCE LEGS (Rally, Obedience, Agility, Scent Work)
+  // 4. STANDARD PERFORMANCE LEGS (Rally, Obedience, Agility, Scent Work Elements & Detective)
   final int judgesReq = sport == 'obedience' ? 3 : 2;
   final List<ShowHistoryItem> qEvents = sportHistory
       .where((ShowHistoryItem h) => h.isMajorOrQ || h.outcome.toLowerCase() == 'q')

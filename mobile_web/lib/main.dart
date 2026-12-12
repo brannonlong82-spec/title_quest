@@ -36,7 +36,7 @@ class _TitleQuestAppState extends State<TitleQuestApp> {
     );
 
     return MaterialApp(
-      title: 'Title Quest',
+      title: 'K9 Atlas',
       debugShowCheckedModeBanner: false,
       theme: theme,
       home: TitleQuestShell(

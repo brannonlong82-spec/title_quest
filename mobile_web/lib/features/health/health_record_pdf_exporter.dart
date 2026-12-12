@@ -189,7 +189,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                     style: const pw.TextStyle(fontSize: 8.5, color: slate),
                   ),
                   pw.Text(
-                    'Title Quest Health Vault',
+                    'K9 Atlas Health Vault',
                     textAlign: pw.TextAlign.right,
                     style: const pw.TextStyle(fontSize: 8, color: slate),
                   ),
@@ -208,7 +208,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              'Confidential Canine Health & Clearance Summary | Title Quest',
+              'Confidential Canine Health & Clearance Summary | K9 Atlas',
               style: const pw.TextStyle(fontSize: 8, color: slate),
             ),
             pw.Text(
