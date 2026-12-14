@@ -20,7 +20,7 @@ class LoggedEventsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -29,7 +29,10 @@ class LoggedEventsSection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Logged Events & Certificates', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Logged Events & Certificates',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                   Text(
                     'Tap any event card below to view/edit show details, add photos, or attach certificates',
                     style: TextStyle(fontSize: 11, color: Colors.blueGrey),
@@ -37,6 +40,7 @@ class LoggedEventsSection extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             FilledButton.tonalIcon(
               onPressed: onOpenQuickLog,
               icon: const Icon(Icons.add, size: 18),
@@ -49,157 +53,219 @@ class LoggedEventsSection extends StatelessWidget {
           const Card(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: Text('No shows logged yet for this dog. Tap + Log Show to record results across your active paths!'),
+              child: Text('No shows logged yet for this dog. Tap + Log Show to record a result!'),
             ),
           )
         else
           ...history.map((ShowHistoryItem item) {
-            final String itemKey = logKeyForEvent(item, item.eventName);
-            final int albumCount = albumCounts[itemKey] ?? 0;
+            final String logKey = logKeyForEvent(item, item.eventName);
+            final int photoCount = albumCounts[logKey] ?? 0;
+            final String judgeDisplay = item.judgeName.trim().isNotEmpty
+                ? 'Judge: ${item.judgeName.trim()}'
+                : 'Judge: Not listed';
 
             return Card(
-              margin: const EdgeInsets.only(bottom: 8),
+              margin: const EdgeInsets.only(bottom: 10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => onOpenEventCard(item),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: item.isMajorOrQ ? Colors.green.shade100 : Colors.blueGrey.shade100,
-                        child: Icon(
-                          item.isMajorOrQ ? Icons.emoji_events : Icons.pets,
-                          color: item.isMajorOrQ ? Colors.green.shade800 : Colors.blueGrey.shade700,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                child: LayoutBuilder(
+                  builder: (BuildContext ctx, BoxConstraints box) {
+                    final bool narrow = box.maxWidth < 560;
+
+                    final Widget detailsCol = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    item.eventName,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                if (item.sport.isNotEmpty) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      item.sport.toUpperCase().replaceAll('_', ' '),
-                                      style: const TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF475569),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 2),
                             Text(
-                              '${item.dateLabel} • ${item.className} • Judge ${item.judgeName}',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                              item.eventName,
+                              softWrap: true,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                height: 1.25,
+                              ),
                             ),
-                            if (item.notes.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                item.notes.trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.blueGrey,
-                                  fontStyle: FontStyle.italic,
+                            if (item.sport.trim().isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  item.sport.toUpperCase().replaceAll('_', ' '),
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF475569),
+                                  ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: albumCount > 0 ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: albumCount > 0 ? const Color(0xFF93C5FD) : const Color(0xFFCBD5E1),
-                              ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${item.dateLabel} \u2022 ${item.className}',
+                          softWrap: true,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: Color(0xFF334155),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          judgeDisplay,
+                          softWrap: true,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            height: 1.3,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        if (item.notes.trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            item.notes.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.blueGrey,
+                              fontStyle: FontStyle.italic,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.photo_library_outlined,
-                                  size: 13,
-                                  color: albumCount > 0 ? const Color(0xFF1E3A8A) : const Color(0xFF475569),
+                          ),
+                        ],
+                      ],
+                    );
+
+                    final Widget actionsWrap = Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => onOpenEventCard(item),
+                          icon: const Icon(Icons.photo_library_outlined, size: 14),
+                          label: Text(
+                            photoCount > 0 ? 'Open Card ($photoCount)' : 'Open Card',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: item.isMajorOrQ ? Colors.amber.shade200 : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            item.resultBadge,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                        if (onDeleteLog != null && item.id.isNotEmpty)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            tooltip: 'Delete log',
+                            icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade400),
+                            onPressed: () async {
+                              final bool? ok = await showDialog<bool>(
+                                context: context,
+                                builder: (BuildContext dialogCtx) => AlertDialog(
+                                  title: const Text('Delete Show Log?'),
+                                  content: Text('Remove "${item.eventName}" from this dog\'s history?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogCtx, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                                      onPressed: () => Navigator.pop(dialogCtx, true),
+                                      child: const Text('Delete'),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  albumCount > 0 ? 'Album ($albumCount)' : 'Open Card',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: albumCount > 0 ? const Color(0xFF1E3A8A) : const Color(0xFF475569),
-                                  ),
+                              );
+                              if (ok == true) {
+                                await onDeleteLog!(item.id);
+                              }
+                            },
+                          ),
+                      ],
+                    );
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: narrow
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: item.isMajorOrQ
+                                          ? Colors.green.shade100
+                                          : Colors.blueGrey.shade100,
+                                      child: Icon(
+                                        item.isMajorOrQ ? Icons.emoji_events : Icons.pets,
+                                        color: item.isMajorOrQ
+                                            ? Colors.green.shade800
+                                            : Colors.blueGrey.shade700,
+                                        size: 18,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: detailsCol),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 46),
+                                  child: actionsWrap,
                                 ),
                               ],
-                            ),
-                          ),
-                          Chip(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: item.isMajorOrQ ? Colors.amber.shade200 : Colors.grey.shade200,
-                            label: Text(
-                              item.resultBadge,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                            ),
-                          ),
-                          if (onDeleteLog != null && item.id.isNotEmpty)
-                            IconButton(
-                              tooltip: 'Delete log',
-                              icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade400),
-                              onPressed: () async {
-                                final bool? ok = await showDialog<bool>(
-                                  context: context,
-                                  builder: (BuildContext ctx) => AlertDialog(
-                                    title: const Text('Delete Show Log?'),
-                                    content: Text('Remove "${item.eventName}" from this dog\'s history?'),
-                                    actions: [
-                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                      FilledButton(
-                                        style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-                                        onPressed: () => Navigator.pop(ctx, true),
-                                        child: const Text('Delete'),
-                                      ),
-                                    ],
+                            )
+                          : Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: item.isMajorOrQ
+                                      ? Colors.green.shade100
+                                      : Colors.blueGrey.shade100,
+                                  child: Icon(
+                                    item.isMajorOrQ ? Icons.emoji_events : Icons.pets,
+                                    color: item.isMajorOrQ
+                                        ? Colors.green.shade800
+                                        : Colors.blueGrey.shade700,
+                                    size: 20,
                                   ),
-                                );
-                                if (ok == true) {
-                                  await onDeleteLog!(item.id);
-                                }
-                              },
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(child: detailsCol),
+                                const SizedBox(width: 8),
+                                actionsWrap,
+                              ],
                             ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             );

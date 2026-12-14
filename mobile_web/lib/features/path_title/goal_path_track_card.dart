@@ -107,7 +107,7 @@ class GoalPathTrackCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${el.judgesCount}/2 Judges • Tap leg to view or find trial',
+                          'No judge minimum \u2022 Tap leg to view or find trial',
                           style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
                         ),
                       ],

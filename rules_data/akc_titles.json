@@ -272,7 +272,7 @@
     },
     {
         "name":  "Scent Work Container Novice",
-        "description":  "3 qualifying runs in Container Novice under at least 2 different judges.",
+        "description":  "3 qualifying runs in Container Novice.",
         "required_legs":  3,
         "prerequisite_code":  null,
         "category":  "element",
@@ -280,11 +280,11 @@
         "sport":  "scent_work",
         "code":  "SCN",
         "element":  "container",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Container Advanced",
-        "description":  "Requires SCN; 3 qualifying runs in Container Advanced under at least 2 different judges.",
+        "description":  "Requires SCN; 3 qualifying runs in Container Advanced.",
         "required_legs":  3,
         "prerequisite_code":  "SCN",
         "category":  "element",
@@ -292,11 +292,11 @@
         "sport":  "scent_work",
         "code":  "SCA",
         "element":  "container",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Container Excellent",
-        "description":  "Requires SCA; 3 qualifying runs in Container Excellent under at least 2 different judges.",
+        "description":  "Requires SCA; 3 qualifying runs in Container Excellent.",
         "required_legs":  3,
         "prerequisite_code":  "SCA",
         "category":  "element",
@@ -304,11 +304,11 @@
         "sport":  "scent_work",
         "code":  "SCE",
         "element":  "container",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Container Master",
-        "description":  "Requires SCE; 3 qualifying runs in Container Master under at least 2 different judges.",
+        "description":  "Requires SCE; 3 qualifying runs in Container Master.",
         "required_legs":  3,
         "prerequisite_code":  "SCE",
         "category":  "element",
@@ -316,11 +316,11 @@
         "sport":  "scent_work",
         "code":  "SCM",
         "element":  "container",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Interior Novice",
-        "description":  "3 qualifying runs in Interior Novice under at least 2 different judges.",
+        "description":  "3 qualifying runs in Interior Novice.",
         "required_legs":  3,
         "prerequisite_code":  null,
         "category":  "element",
@@ -328,11 +328,11 @@
         "sport":  "scent_work",
         "code":  "SIN",
         "element":  "interior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Interior Advanced",
-        "description":  "Requires SIN; 3 qualifying runs in Interior Advanced under at least 2 different judges.",
+        "description":  "Requires SIN; 3 qualifying runs in Interior Advanced.",
         "required_legs":  3,
         "prerequisite_code":  "SIN",
         "category":  "element",
@@ -340,11 +340,11 @@
         "sport":  "scent_work",
         "code":  "SIA",
         "element":  "interior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Interior Excellent",
-        "description":  "Requires SIA; 3 qualifying runs in Interior Excellent under at least 2 different judges.",
+        "description":  "Requires SIA; 3 qualifying runs in Interior Excellent.",
         "required_legs":  3,
         "prerequisite_code":  "SIA",
         "category":  "element",
@@ -352,11 +352,11 @@
         "sport":  "scent_work",
         "code":  "SIE",
         "element":  "interior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Interior Master",
-        "description":  "Requires SIE; 3 qualifying runs in Interior Master under at least 2 different judges.",
+        "description":  "Requires SIE; 3 qualifying runs in Interior Master.",
         "required_legs":  3,
         "prerequisite_code":  "SIE",
         "category":  "element",
@@ -364,11 +364,11 @@
         "sport":  "scent_work",
         "code":  "SIM",
         "element":  "interior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Exterior Novice",
-        "description":  "3 qualifying runs in Exterior Novice under at least 2 different judges.",
+        "description":  "3 qualifying runs in Exterior Novice.",
         "required_legs":  3,
         "prerequisite_code":  null,
         "category":  "element",
@@ -376,11 +376,11 @@
         "sport":  "scent_work",
         "code":  "SEN",
         "element":  "exterior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Exterior Advanced",
-        "description":  "Requires SEN; 3 qualifying runs in Exterior Advanced under at least 2 different judges.",
+        "description":  "Requires SEN; 3 qualifying runs in Exterior Advanced.",
         "required_legs":  3,
         "prerequisite_code":  "SEN",
         "category":  "element",
@@ -388,11 +388,11 @@
         "sport":  "scent_work",
         "code":  "SEA",
         "element":  "exterior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Exterior Excellent",
-        "description":  "Requires SEA; 3 qualifying runs in Exterior Excellent under at least 2 different judges.",
+        "description":  "Requires SEA; 3 qualifying runs in Exterior Excellent.",
         "required_legs":  3,
         "prerequisite_code":  "SEA",
         "category":  "element",
@@ -400,11 +400,11 @@
         "sport":  "scent_work",
         "code":  "SEE",
         "element":  "exterior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Exterior Master",
-        "description":  "Requires SEE; 3 qualifying runs in Exterior Master under at least 2 different judges.",
+        "description":  "Requires SEE; 3 qualifying runs in Exterior Master.",
         "required_legs":  3,
         "prerequisite_code":  "SEE",
         "category":  "element",
@@ -412,11 +412,11 @@
         "sport":  "scent_work",
         "code":  "SEM",
         "element":  "exterior",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Buried Novice",
-        "description":  "3 qualifying runs in Buried Novice under at least 2 different judges.",
+        "description":  "3 qualifying runs in Buried Novice.",
         "required_legs":  3,
         "prerequisite_code":  null,
         "category":  "element",
@@ -424,11 +424,11 @@
         "sport":  "scent_work",
         "code":  "SBN",
         "element":  "buried",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Buried Advanced",
-        "description":  "Requires SBN; 3 qualifying runs in Buried Advanced under at least 2 different judges.",
+        "description":  "Requires SBN; 3 qualifying runs in Buried Advanced.",
         "required_legs":  3,
         "prerequisite_code":  "SBN",
         "category":  "element",
@@ -436,11 +436,11 @@
         "sport":  "scent_work",
         "code":  "SBA",
         "element":  "buried",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Buried Excellent",
-        "description":  "Requires SBA; 3 qualifying runs in Buried Excellent under at least 2 different judges.",
+        "description":  "Requires SBA; 3 qualifying runs in Buried Excellent.",
         "required_legs":  3,
         "prerequisite_code":  "SBA",
         "category":  "element",
@@ -448,11 +448,11 @@
         "sport":  "scent_work",
         "code":  "SBE",
         "element":  "buried",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Buried Master",
-        "description":  "Requires SBE; 3 qualifying runs in Buried Master under at least 2 different judges.",
+        "description":  "Requires SBE; 3 qualifying runs in Buried Master.",
         "required_legs":  3,
         "prerequisite_code":  "SBE",
         "category":  "element",
@@ -460,11 +460,11 @@
         "sport":  "scent_work",
         "code":  "SBM",
         "element":  "buried",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Handler Discrimination Novice",
-        "description":  "3 qualifying runs in Handler Discrimination Novice under at least 2 different judges.",
+        "description":  "3 qualifying runs in Handler Discrimination Novice.",
         "required_legs":  3,
         "prerequisite_code":  null,
         "category":  "element",
@@ -472,11 +472,11 @@
         "sport":  "scent_work",
         "code":  "SHDN",
         "element":  "handler_discrimination",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Handler Discrimination Advanced",
-        "description":  "Requires SHDN; 3 qualifying runs in Handler Discrimination Advanced under at least 2 different judges.",
+        "description":  "Requires SHDN; 3 qualifying runs in Handler Discrimination Advanced.",
         "required_legs":  3,
         "prerequisite_code":  "SHDN",
         "category":  "element",
@@ -484,11 +484,11 @@
         "sport":  "scent_work",
         "code":  "SHDA",
         "element":  "handler_discrimination",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Handler Discrimination Excellent",
-        "description":  "Requires SHDA; 3 qualifying runs in Handler Discrimination Excellent under at least 2 different judges.",
+        "description":  "Requires SHDA; 3 qualifying runs in Handler Discrimination Excellent.",
         "required_legs":  3,
         "prerequisite_code":  "SHDA",
         "category":  "element",
@@ -496,11 +496,11 @@
         "sport":  "scent_work",
         "code":  "SHDE",
         "element":  "handler_discrimination",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "name":  "Scent Work Handler Discrimination Master",
-        "description":  "Requires SHDE; 3 qualifying runs in Handler Discrimination Master under at least 2 different judges.",
+        "description":  "Requires SHDE; 3 qualifying runs in Handler Discrimination Master.",
         "required_legs":  3,
         "prerequisite_code":  "SHDE",
         "category":  "element",
@@ -508,7 +508,7 @@
         "sport":  "scent_work",
         "code":  "SHDM",
         "element":  "handler_discrimination",
-        "required_judges":  2
+        "required_judges":  1
     },
     {
         "sport":  "scent_work",
