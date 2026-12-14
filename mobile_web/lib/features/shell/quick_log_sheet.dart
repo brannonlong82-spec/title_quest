@@ -742,8 +742,10 @@ class _QuickLogSheetState extends State<QuickLogSheet> {
                         }
                         final String cls = (match['class_name'] ?? '').toString();
                         final List<String> opts = _classesForSport(sp);
-                        _selectedClassBySport[sp] =
-                            opts.contains(cls) ? cls : _defaultClassForSport(sp, _dog.sex);
+                        _selectedClassBySport.putIfAbsent(
+                          sp,
+                          () => opts.contains(cls) ? cls : _defaultClassForSport(sp, _dog.sex),
+                        );
                       }
                     }
                   });

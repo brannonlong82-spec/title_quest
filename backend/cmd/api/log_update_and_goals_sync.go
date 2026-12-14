@@ -156,8 +156,7 @@ SET event_name = $1,
     points_earned = $7,
     is_major = $8,
     judge_name = $9,
-    notes = $10,
-    updated_at = NOW()
+    notes = $10
 WHERE id = $11::uuid
 `,
 strings.TrimSpace(req.EventName),
