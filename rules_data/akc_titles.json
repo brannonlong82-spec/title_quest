@@ -574,7 +574,7 @@
         "name":  "Scent Work Detective",
         "description":  "Requires at least one Master element title (SCM, SIM, SEM, or SBM) plus 10 qualifying runs in Detective.",
         "required_legs":  10,
-        "prerequisite_code":  "SWM",
+        "prerequisite_code":  null,
         "category":  "detective",
         "level":  "detective",
         "requires_master_element_title":  true,
