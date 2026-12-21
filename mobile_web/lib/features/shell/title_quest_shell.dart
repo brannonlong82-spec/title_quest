@@ -13,6 +13,7 @@ import '../import/import_conflict_helper.dart';
 import '../import/registry_importer_sheet.dart';
 import '../kennel/kennel_view.dart';
 import '../social/social_hub_sheets.dart';
+import '../social/social_media_view.dart';
 import '../logs/center_action_menu.dart';
 import '../my_team/dog_form_sheet.dart';
 import '../my_team/my_team_view.dart';
@@ -869,6 +870,11 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             },
             onSignOut: _signOut,
           ),
+          SocialMediaView(
+            api: _api,
+            dogs: _dogs,
+            kennelName: kennelTitle,
+          ),
         ],
       ),
       floatingActionButton: Padding(
@@ -911,6 +917,11 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             icon: Image.asset('assets/icons/nav/Kennel.png', width: 24, height: 24, fit: BoxFit.contain, excludeFromSemantics: true),
             selectedIcon: Image.asset('assets/icons/nav/Kennel.png', width: 26, height: 26, fit: BoxFit.contain, excludeFromSemantics: true),
             label: 'Kennel',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.share_outlined, color: Color(0xFF1E3A8A)),
+            selectedIcon: Icon(Icons.share, color: Color(0xFF1E3A8A)),
+            label: 'Social',
           ),
         ],
       ),

@@ -167,4 +167,58 @@ class TitleQuestApi {
     }
     return (jsonDecode(res.body) as Map).cast<String, dynamic>();
   }
+
+  Future<JsonObj> fetchSocialConnections({required String profileKey}) async {
+    final uri = Uri.parse('$baseUrl/social/connections')
+        .replace(queryParameters: {'profile_key': profileKey});
+    final res = await http.get(uri, headers: headers);
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<JsonObj> connectBluesky({
+    required String profileKey,
+    required String handle,
+    required String appPassword,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/social/connect/bluesky'),
+      headers: headers,
+      body: jsonEncode({
+        'profile_key': profileKey,
+        'handle': handle,
+        'app_password': appPassword,
+      }),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<void> disconnectSocialPlatform({
+    required String profileKey,
+    required String platform,
+  }) async {
+    final uri = Uri.parse('$baseUrl/social/connections/$platform')
+        .replace(queryParameters: {'profile_key': profileKey});
+    final res = await http.delete(uri, headers: headers);
+    if (res.statusCode >= 400) throw Exception(res.body);
+  }
+
+  Future<JsonObj> publishSocialPost({
+    required String profileKey,
+    required List<String> targets,
+    required String caption,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/social/publish'),
+      headers: headers,
+      body: jsonEncode({
+        'profile_key': profileKey,
+        'targets': targets,
+        'caption': caption,
+      }),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as JsonObj;
+  }
 }

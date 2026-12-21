@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
 
 class SocialLinksModel {
-  String facebook;
-  String x;
-  String bluesky;
-  String tiktok;
-  String youtube;
+  final String facebook;
+  final String x;
+  final String bluesky;
+  final String tiktok;
+  final String youtube;
 
-  SocialLinksModel({
+  const SocialLinksModel({
     this.facebook = '',
     this.x = '',
     this.bluesky = '',
@@ -19,8 +19,8 @@ class SocialLinksModel {
     this.youtube = '',
   });
 
-  factory SocialLinksModel.fromMap(Map<String, dynamic>? map) {
-    if (map == null) return SocialLinksModel();
+  factory SocialLinksModel.fromMap(Map<dynamic, dynamic>? map) {
+    if (map == null) return const SocialLinksModel();
     return SocialLinksModel(
       facebook: (map['facebook'] ?? '').toString(),
       x: (map['x'] ?? '').toString(),
@@ -30,163 +30,100 @@ class SocialLinksModel {
     );
   }
 
-  Map<String, String> toMap() => {
-        'facebook': facebook.trim(),
-        'x': x.trim(),
-        'bluesky': bluesky.trim(),
-        'tiktok': tiktok.trim(),
-        'youtube': youtube.trim(),
+  Map<String, String> toMap() => <String, String>{
+        'facebook': facebook,
+        'x': x,
+        'bluesky': bluesky,
+        'tiktok': tiktok,
+        'youtube': youtube,
       };
-
-  bool get hasAny =>
-      facebook.trim().isNotEmpty ||
-      x.trim().isNotEmpty ||
-      bluesky.trim().isNotEmpty ||
-      tiktok.trim().isNotEmpty ||
-      youtube.trim().isNotEmpty;
-
-  SocialLinksModel mergeFallback(SocialLinksModel fallback) {
-    return SocialLinksModel(
-      facebook: facebook.trim().isNotEmpty ? facebook : fallback.facebook,
-      x: x.trim().isNotEmpty ? x : fallback.x,
-      bluesky: bluesky.trim().isNotEmpty ? bluesky : fallback.bluesky,
-      tiktok: tiktok.trim().isNotEmpty ? tiktok : fallback.tiktok,
-      youtube: youtube.trim().isNotEmpty ? youtube : fallback.youtube,
-    );
-  }
-}
-
-String normalizeSocialUrl(String platform, String raw) {
-  final v = raw.trim();
-  if (v.isEmpty) return '';
-  if (v.startsWith('http://') || v.startsWith('https://')) return v;
-  final handle = v.startsWith('@') ? v.substring(1) : v;
-  switch (platform) {
-    case 'facebook':
-      return 'https://facebook.com/$handle';
-    case 'x':
-      return 'https://x.com/$handle';
-    case 'bluesky':
-      return handle.contains('.')
-          ? 'https://bsky.app/profile/$handle'
-          : 'https://bsky.app/profile/$handle.bsky.social';
-    case 'tiktok':
-      return 'https://tiktok.com/@$handle';
-    case 'youtube':
-      return 'https://youtube.com/@$handle';
-    default:
-      return v;
-  }
 }
 
 Future<void> launchExternalLink(BuildContext context, String rawUrl) async {
-  if (rawUrl.isEmpty) return;
-  final uri = Uri.tryParse(rawUrl);
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return;
+  final uri = Uri.tryParse(trimmed.startsWith('http') ? trimmed : 'https://$trimmed');
   if (uri == null) return;
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not open $rawUrl')),
+      SnackBar(content: Text('Could not open $trimmed')),
     );
   }
 }
 
-/// Compact row of clickable social feed badges (Facebook, X, Bluesky, TikTok, YouTube)
+/// Reusable clickable chips for Facebook, X, Bluesky, TikTok, and YouTube
 class SocialFeedRow extends StatelessWidget {
   final SocialLinksModel links;
+  final VoidCallback? onEdit;
   final VoidCallback? onEditTap;
-  final VoidCallback? onCreatePostTap;
 
   const SocialFeedRow({
     super.key,
     required this.links,
+    this.onEdit,
     this.onEditTap,
-    this.onCreatePostTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final entries = <Map<String, dynamic>>[
-      if (links.facebook.isNotEmpty)
-        {'key': 'facebook', 'label': 'Facebook', 'color': const Color(0xFF1877F2), 'url': normalizeSocialUrl('facebook', links.facebook)},
-      if (links.x.isNotEmpty)
-        {'key': 'x', 'label': 'X', 'color': const Color(0xFF0F172A), 'url': normalizeSocialUrl('x', links.x)},
-      if (links.bluesky.isNotEmpty)
-        {'key': 'bluesky', 'label': 'Bluesky', 'color': const Color(0xFF0285FF), 'url': normalizeSocialUrl('bluesky', links.bluesky)},
-      if (links.tiktok.isNotEmpty)
-        {'key': 'tiktok', 'label': 'TikTok', 'color': const Color(0xFF111827), 'url': normalizeSocialUrl('tiktok', links.tiktok)},
-      if (links.youtube.isNotEmpty)
-        {'key': 'youtube', 'label': 'YouTube', 'color': const Color(0xFFDC2626), 'url': normalizeSocialUrl('youtube', links.youtube)},
-    ];
+    final entries = <Map<String, String>>[
+      {'label': 'Facebook', 'url': links.facebook},
+      {'label': 'X', 'url': links.x},
+      {'label': 'Bluesky', 'url': links.bluesky},
+      {'label': 'TikTok', 'url': links.tiktok},
+      {'label': 'YouTube', 'url': links.youtube},
+    ].where((e) => e['url']!.trim().isNotEmpty).toList();
 
     return Wrap(
-      spacing: 6,
+      spacing: 8,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        ...entries.map((e) {
-          final color = e['color'] as Color;
-          return InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => launchExternalLink(context, e['url'] as String),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: color.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.open_in_new, size: 12, color: color),
-                  const SizedBox(width: 4),
-                  Text(
-                    e['label'] as String,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
-                  ),
-                ],
-              ),
+        if (entries.isEmpty)
+          const Text(
+            'No social links configured yet.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+          )
+        else
+          ...entries.map(
+            (e) => ActionChip(
+              visualDensity: VisualDensity.compact,
+              avatar: const Icon(Icons.open_in_new, size: 14),
+              label: Text(e['label']!, style: const TextStyle(fontSize: 12)),
+              onPressed: () => launchExternalLink(context, e['url']!),
             ),
-          );
-        }),
-        if (onEditTap != null)
-          ActionChip(
-            avatar: const Icon(Icons.link, size: 14),
-            label: Text(entries.isEmpty ? 'Add Social Feeds' : 'Edit Links', style: const TextStyle(fontSize: 11)),
-            onPressed: onEditTap,
           ),
-        if (onCreatePostTap != null)
-          ActionChip(
-            backgroundColor: TitleQuestTheme.goldLight,
-            avatar: const Icon(Icons.auto_awesome, size: 14, color: TitleQuestTheme.goldAccent),
-            label: const Text('Canva Post', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-            onPressed: onCreatePostTap,
+        if (onEdit != null || onEditTap != null)
+          TextButton.icon(
+            onPressed: onEdit ?? onEditTap,
+            icon: const Icon(Icons.edit, size: 14),
+            label: const Text('Edit Links', style: TextStyle(fontSize: 12)),
           ),
       ],
     );
   }
 }
 
-/// Modal Sheet to edit Facebook, X, Bluesky, TikTok & YouTube links for a Dog or Kennel
+/// Configures Facebook, X, Bluesky, TikTok, and YouTube links for Kennel or Dog
 class SocialLinksEditorSheet extends StatefulWidget {
-  final TitleQuestApi api;
-  final String scope; // "dog" or "kennel"
+  final TitleQuestApi? api;
+  final String scope; // 'kennel' or 'dog'
   final String targetId;
   final String title;
   final SocialLinksModel initialLinks;
   final bool initialFallback;
-  final void Function(SocialLinksModel updated, bool fallback) onSaved;
+  final void Function(SocialLinksModel links, bool fallbackToKennel)? onSaved;
 
   const SocialLinksEditorSheet({
     super.key,
-    required this.api,
-    required this.scope,
-    required this.targetId,
-    required this.title,
-    required this.initialLinks,
+    this.api,
+    this.scope = 'kennel',
+    this.targetId = 'default',
+    this.title = 'Social Feed Links',
+    this.initialLinks = const SocialLinksModel(),
     this.initialFallback = true,
-    required this.onSaved,
+    this.onSaved,
   });
 
   @override
@@ -199,7 +136,7 @@ class _SocialLinksEditorSheetState extends State<SocialLinksEditorSheet> {
   late final TextEditingController _bskyCtrl;
   late final TextEditingController _ttCtrl;
   late final TextEditingController _ytCtrl;
-  late bool _fallback;
+  late bool _fallbackToKennel;
   bool _saving = false;
 
   @override
@@ -210,7 +147,47 @@ class _SocialLinksEditorSheetState extends State<SocialLinksEditorSheet> {
     _bskyCtrl = TextEditingController(text: widget.initialLinks.bluesky);
     _ttCtrl = TextEditingController(text: widget.initialLinks.tiktok);
     _ytCtrl = TextEditingController(text: widget.initialLinks.youtube);
-    _fallback = widget.initialFallback;
+    _fallbackToKennel = widget.initialFallback;
+  }
+
+  @override
+  void dispose() {
+    _fbCtrl.dispose();
+    _xCtrl.dispose();
+    _bskyCtrl.dispose();
+    _ttCtrl.dispose();
+    _ytCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final updated = SocialLinksModel(
+      facebook: _fbCtrl.text.trim(),
+      x: _xCtrl.text.trim(),
+      bluesky: _bskyCtrl.text.trim(),
+      tiktok: _ttCtrl.text.trim(),
+      youtube: _ytCtrl.text.trim(),
+    );
+    try {
+      final api = widget.api ?? TitleQuestApi();
+      await api.saveSocialLinks(
+        scope: widget.scope,
+        targetId: widget.targetId,
+        fallbackToKennelSocial: _fallbackToKennel,
+        links: updated.toMap(),
+      );
+      widget.onSaved?.call(updated, _fallbackToKennel);
+      if (mounted) Navigator.pop(context, updated);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save social links: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -225,79 +202,49 @@ class _SocialLinksEditorSheetState extends State<SocialLinksEditorSheet> {
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            const Text(
-              'Enter handles (@name) or full URLs to link directly to your feeds and auto-tag social posts.',
-              style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _fbCtrl,
-              decoration: const InputDecoration(labelText: 'Facebook Page / Profile URL or Handle', prefixIcon: Icon(Icons.facebook)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _xCtrl,
-              decoration: const InputDecoration(labelText: 'X (Twitter) Handle or URL', prefixIcon: Icon(Icons.alternate_email)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: _bskyCtrl,
-              decoration: const InputDecoration(labelText: 'Bluesky Handle (e.g., @pippa.bsky.social)', prefixIcon: Icon(Icons.cloud_outlined)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _ttCtrl,
-              decoration: const InputDecoration(labelText: 'TikTok Handle (@username)', prefixIcon: Icon(Icons.music_note)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _ytCtrl,
-              decoration: const InputDecoration(labelText: 'YouTube Channel / Run Playlist URL', prefixIcon: Icon(Icons.play_circle_outline)),
-            ),
-            if (widget.scope == 'kennel') ...[
-              const SizedBox(height: 8),
+            TextField(controller: _fbCtrl, decoration: const InputDecoration(labelText: 'Facebook URL / Page', border: OutlineInputBorder(), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _xCtrl, decoration: const InputDecoration(labelText: 'X (Twitter) URL / @handle', border: OutlineInputBorder(), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _bskyCtrl, decoration: const InputDecoration(labelText: 'Bluesky URL / @handle', border: OutlineInputBorder(), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _ttCtrl, decoration: const InputDecoration(labelText: 'TikTok URL / @handle', border: OutlineInputBorder(), isDense: true)),
+            const SizedBox(height: 8),
+            TextField(controller: _ytCtrl, decoration: const InputDecoration(labelText: 'YouTube Channel URL', border: OutlineInputBorder(), isDense: true)),
+            if (widget.scope == 'dog') ...[
+              const SizedBox(height: 6),
               SwitchListTile(
+                dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Use Owner/Trainer socials as fallback for dogs', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                subtitle: const Text('Automatically applies when a dog has no dedicated social account', style: TextStyle(fontSize: 11)),
-                value: _fallback,
-                onChanged: (v) => setState(() => _fallback = v),
+                title: const Text('Use Kennel socials as fallback when a dog has no dedicated page', style: TextStyle(fontSize: 12.5)),
+                value: _fallbackToKennel,
+                onChanged: (v) => setState(() => _fallbackToKennel = v),
               ),
             ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.save),
-                label: Text(_saving ? 'Saving...' : 'Save Social Links'),
-                onPressed: _saving
-                    ? null
-                    : () async {
-                        setState(() => _saving = true);
-                        final updated = SocialLinksModel(
-                          facebook: _fbCtrl.text,
-                          x: _xCtrl.text,
-                          bluesky: _bskyCtrl.text,
-                          tiktok: _ttCtrl.text,
-                          youtube: _ytCtrl.text,
-                        );
-                        try {
-                          await widget.api.saveSocialLinks(
-                            scope: widget.scope,
-                            targetId: widget.targetId,
-                            fallbackToKennelSocial: _fallback,
-                            links: updated.toMap(),
-                          );
-                        } catch (_) {}
-                        widget.onSaved(updated, _fallback);
-                        if (context.mounted) Navigator.pop(context);
-                      },
-              ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save),
+              label: Text(_saving ? 'Saving...' : 'Save Social Links'),
             ),
           ],
         ),
@@ -336,9 +283,14 @@ class CanvaPostStudioSheet extends StatefulWidget {
 }
 
 class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
+  static const Color _navy = Color(0xFF0F172A);
+  static const Color _royal = Color(0xFF1E3A8A);
+  static const Color _gold = Color(0xFFD97706);
+
   String _selectedPlatform = 'facebook';
-  final _canvaTokenCtrl = TextEditingController();
+  final TextEditingController _canvaTokenCtrl = TextEditingController();
   late final TextEditingController _captionCtrl;
+
   bool _loadingCanva = false;
   bool _checkingStatus = false;
   bool _canvaConfigured = false;
@@ -349,12 +301,21 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
   void initState() {
     super.initState();
     _captionCtrl = TextEditingController(
-      text: '🏆 ${widget.dogName} (${widget.registeredName}) — Chasing ${widget.titleCode} (${widget.titleName})!\n'
+      text: '🏆 ${widget.dogName}'
+          '${widget.registeredName.isNotEmpty ? " (${widget.registeredName})" : ""}'
+          ' — Chasing ${widget.titleCode} (${widget.titleName})!\n'
           '📊 ${widget.statsSummary}\n'
           '🐾 ${widget.kennelName}\n\n'
-          '#K9 Atlas #AKCDogSports #ShowDog',
+          '#K9Atlas #AKCDogSports #ShowDog',
     );
     _refreshCanvaStatus();
+  }
+
+  @override
+  void dispose() {
+    _canvaTokenCtrl.dispose();
+    _captionCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshCanvaStatus() async {
@@ -408,6 +369,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
     String modeLabel = 'Canva Editor';
     try {
       final res = await api.createCanvaSocialPost(
+        userKey: widget.userKey,
         dogName: widget.dogName,
         registeredName: widget.registeredName,
         titleCode: widget.titleCode,
@@ -439,7 +401,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
   Future<void> _postToPlatform() async {
     await Clipboard.setData(ClipboardData(text: _captionCtrl.text));
     final encoded = Uri.encodeComponent(_captionCtrl.text);
-    String url;
+    final String url;
     switch (_selectedPlatform) {
       case 'x':
         url = 'https://x.com/intent/tweet?text=$encoded';
@@ -458,7 +420,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Post caption copied to clipboard! Opening ${_selectedPlatform.toUpperCase()}...')),
+        SnackBar(content: Text('Caption copied! Opening ${_selectedPlatform.toUpperCase()}...')),
       );
       await launchExternalLink(context, url);
     }
@@ -480,16 +442,21 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.auto_awesome, color: TitleQuestTheme.goldAccent),
+                const Icon(Icons.auto_awesome, color: _gold),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: Text('Title Brag & Canva Studio', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  child: Text(
+                    'Title Brag & Canva Studio',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                  ),
                 ),
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
               ],
             ),
             const SizedBox(height: 8),
-            // One-Tap Canva Connect OAuth Status Banner
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
@@ -542,18 +509,17 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            // Live Brag Card Graphic Preview
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [TitleQuestTheme.navyPrimary, TitleQuestTheme.royalBlue],
+                  colors: [_navy, _royal],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: TitleQuestTheme.goldAccent, width: 1.5),
+                border: Border.all(color: _gold, width: 1.5),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -564,7 +530,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: TitleQuestTheme.goldAccent,
+                          color: _gold,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -583,15 +549,13 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                     widget.dogName,
                     style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
                   ),
-                  Text(
-                    widget.registeredName,
-                    style: const TextStyle(color: Color(0xFFFDE68A), fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
+                  if (widget.registeredName.isNotEmpty)
+                    Text(
+                      widget.registeredName,
+                      style: const TextStyle(color: Color(0xFFFDE68A), fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
                   const SizedBox(height: 8),
-                  Text(
-                    widget.statsSummary,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                  ),
+                  Text(widget.statsSummary, style: const TextStyle(color: Colors.white, fontSize: 13)),
                 ],
               ),
             ),
@@ -600,8 +564,9 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
+              runSpacing: 6,
               children: [
-                for (final p in [
+                for (final p in const [
                   {'id': 'facebook', 'label': 'Facebook'},
                   {'id': 'x', 'label': 'X'},
                   {'id': 'bluesky', 'label': 'Bluesky'},
@@ -621,6 +586,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
               maxLines: 4,
               decoration: const InputDecoration(
                 labelText: 'Post Caption (Auto-copied when launching Canva or Social)',
+                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),
@@ -633,7 +599,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Text(
                       _showAdvancedOAuth ? '▾ Hide Manual Token' : '▸ Manual Bearer Token (Optional)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: TitleQuestTheme.royalBlue),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _royal),
                     ),
                   ),
                 ),
@@ -650,6 +616,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                 controller: _canvaTokenCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Canva Connect Bearer Token',
+                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
