@@ -503,7 +503,7 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                   else
                     FilledButton.tonal(
                       onPressed: _checkingStatus ? null : _connectCanvaAccount,
-                      child: Text(_checkingStatus ? '...' : 'Connect Canva'),
+                      child: const SizedBox.shrink(),
                     ),
                 ],
               ),
@@ -627,9 +627,9 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
                 Expanded(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00C4CC)),
-                    icon: const Icon(Icons.brush, size: 18),
-                    label: Text(_loadingCanva ? 'Opening...' : 'Edit in Canva'),
-                    onPressed: _loadingCanva ? null : _launchCanvaEditor,
+                    icon: const Padding(padding: EdgeInsets.all(8), child: Image(image: AssetImage('assets/icons/canva_icon.png'), width: 20, height: 20, fit: BoxFit.contain)),
+                    label: Text(_loadingCanva ? 'Opening...' : (_canvaConnected ? 'Edit in Canva' : 'Connect Canva')),
+                    onPressed: _loadingCanva ? null : (_canvaConnected ? _launchCanvaEditor : _connectCanvaAccount),
                   ),
                 ),
                 const SizedBox(width: 10),
