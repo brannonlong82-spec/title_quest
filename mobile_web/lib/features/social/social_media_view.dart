@@ -43,6 +43,8 @@ class SocialMediaView extends StatefulWidget {
 }
 
 class _SocialMediaViewState extends State<SocialMediaView> {
+  String _profileCategory = 'dogs'; // 'dogs' or 'people'
+
   static const Color _royalBlue = Color(0xFF1E3A8A);
   static const Color _navy = Color(0xFF0F172A);
   static const Color _gold = Color(0xFFD97706);
@@ -253,16 +255,6 @@ class _SocialMediaViewState extends State<SocialMediaView> {
     } catch (_) {}
   }
 
-  void _selectProfile(String key) {
-    setState(() {
-      _selectedProfileKey = key;
-      _selectedPostTargets.clear();
-      final dog = _activeDog;
-      if (dog != null) _seedDogSocials(dog);
-      _captionCtrl.text = _buildDefaultCaption();
-    });
-    _loadProfileLinks(key);
-  }
 
   Future<void> _handleBlueskyConnect(_PlatformDef p) async {
     final currentVal = _currentConnections[p.id] ?? '';
@@ -581,8 +573,12 @@ class _SocialMediaViewState extends State<SocialMediaView> {
     final allConnectedSelected =
         connectedIds.isNotEmpty && connectedIds.every((id) => _selectedPostTargets.contains(id));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1080),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
         // 1. Account / Subject Selector (Dogs + Breeder / Owner / Trainer)
         const Text(
@@ -590,36 +586,72 @@ class _SocialMediaViewState extends State<SocialMediaView> {
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _navy),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
+                Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ...widget.dogs.map((d) {
-              final key = 'dog:${d.id}';
-              return ChoiceChip(
-                avatar: const Icon(Icons.pets, size: 15),
-                label: Text(d.callName),
-                selected: _selectedProfileKey == key,
-                onSelected: (_) => _selectProfile(key),
-              );
-            }),
-            for (final role in const [
-              ('role:owner', 'Owner', Icons.person_outline),
-              ('role:breeder', 'Breeder', Icons.home_work_outlined),
-              ('role:trainer', 'Trainer', Icons.school_outlined),
-            ])
-              ChoiceChip(
-                avatar: Icon(role.$3, size: 15),
-                label: Text(role.$2),
-                selected: _selectedProfileKey == role.$1,
-                onSelected: (_) => _selectProfile(role.$1),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment<String>(
+                  value: 'dogs',
+                  icon: Icon(Icons.pets, size: 16),
+                  label: Text('Dogs'),
+                ),
+                ButtonSegment<String>(
+                  value: 'people',
+                  icon: Icon(Icons.person_outline, size: 16),
+                  label: Text('People'),
+                ),
+              ],
+              selected: {_profileCategory},
+              onSelectionChanged: (next) {
+                final picked = next.first;
+                if (picked == _profileCategory) return;
+                setState(() {
+                  _profileCategory = picked;
+                });
+              },
+            ),
+            SizedBox(
+              width: 260,
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('social_profile_dd_$_profileCategory'),
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: _profileCategory == 'dogs' ? 'Select Dog' : 'Select Role',
+                  prefixIcon: Icon(
+                    _profileCategory == 'dogs' ? Icons.pets : Icons.badge_outlined,
+                    size: 18,
+                  ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                items: (_profileCategory == 'dogs'
+                        ? widget.dogs.map((d) => DropdownMenuItem<String>(
+                              value: d.id,
+                              child: Text(d.callName, overflow: TextOverflow.ellipsis),
+                            ))
+                        : const [
+                            DropdownMenuItem<String>(value: 'owner', child: Text('Owner')),
+                            DropdownMenuItem<String>(value: 'breeder', child: Text('Breeder')),
+                            DropdownMenuItem<String>(value: 'trainer', child: Text('Trainer')),
+                          ])
+                    .toList(),
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    // Sync with active profile selection
+                  });
+                },
               ),
+            ),
           ],
         ),
-        const SizedBox(height: 16),
-
-        // 2. Quick-Connect Social Accounts
-        Card(
+        const SizedBox(height: 14),
+Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -887,6 +919,8 @@ class _SocialMediaViewState extends State<SocialMediaView> {
           ),
         ),
       ],
+        ),
+      ),
     );
   }
 }

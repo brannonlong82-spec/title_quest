@@ -324,7 +324,6 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
       final st = await api.fetchCanvaStatus(userKey: widget.userKey);
       if (mounted) {
         setState(() {
-          _canvaConfigured = st['canva_connect_configured'] == true;
           _canvaConnected = st['connected'] == true;
         });
       }
