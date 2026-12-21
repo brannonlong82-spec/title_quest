@@ -866,7 +866,27 @@ return nil, err
 httpReq.Header.Set("Content-Type", "application/json")
 
 client := &http.Client{Timeout: 26 * time.Second}
-resp, err := client.Do(httpReq)
+var resp *http.Response
+for attempt := 0; attempt < 2; attempt++ {
+resp, err = client.Do(httpReq)
+if err != nil {
+return nil, err
+}
+if resp.StatusCode != http.StatusTooManyRequests || attempt == 1 {
+break
+}
+_ = resp.Body.Close()
+select {
+case <-ctx.Done():
+return nil, ctx.Err()
+case <-time.After(4 * time.Second):
+}
+httpReq, err = http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+if err != nil {
+return nil, err
+}
+httpReq.Header.Set("Content-Type", "application/json")
+}
 if err != nil {
 return nil, err
 }
@@ -1424,8 +1444,8 @@ if strings.TrimSpace(req.Scope) == "" {
 req.Scope = "all"
 }
 if req.MaxSites <= 0 {
-req.MaxSites = 6
-}
+		req.MaxSites = 3
+	}
 
 agentMu.Lock()
 if hasPostgresPool() {
@@ -1442,11 +1462,14 @@ ctx, cancel := context.WithTimeout(r.Context(), 42*time.Second)
 defer cancel()
 
 perSiteEvents := make(map[string][]TrialEvent, len(sites))
-for _, s := range sites {
+statusMsg := ""
+		for _, s := range sites {
 sCtx, sCancel := context.WithTimeout(ctx, 25*time.Second)
 snippet := fetchTargetedSiteSnippets(sCtx, s, targetStates)
 if apiKey != "" {
-if found, err := searchSingleSiteWithGemini(sCtx, apiKey, s, req, targetStates, snippet); err == nil {
+if found, err := searchSingleSiteWithGemini(sCtx, apiKey, s, req, targetStates, snippet); err != nil {
+statusMsg = fmt.Sprintf("Smart Event Agent rate-limited or error on %s: %v", s.Domain, err)
+} else {
 perSiteEvents[s.Domain] = found
 }
 }
@@ -1460,7 +1483,7 @@ deduped, alerts, _ := enrichUrgencyAndCalendar(req, deduped)
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(map[string]any{
 "ai_powered":          apiKey != "",
-"status_message":      fmt.Sprintf("Smart Event Agent searched %d sites (%d verified events)", len(sites), len(deduped)),
+"status_message":      firstNonEmpty(statusMsg, fmt.Sprintf("Smart Event Agent searched %d sites (%d verified events)", len(sites), len(deduped))),
 "target_states":       targetStates,
 "dead_links_filtered": deadFiltered,
 "proactive_alerts":    alerts,
@@ -1687,7 +1710,7 @@ events []TrialEvent
 status string
 }
 
-const workerCount = 4
+const workerCount = 1
 jobs := make(chan LearnedSiteSource, len(sites))
 resultsCh := make(chan siteJobOut, len(sites))
 
