@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.l7creative.title_quest"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
