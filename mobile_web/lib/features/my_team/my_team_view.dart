@@ -1177,7 +1177,7 @@ class MyTeamView extends StatelessWidget {
                                         K9TactileButton(
                                           label: 'Switch / Log Out',
                                           icon: Icons.manage_accounts_outlined,
-                                          variant: K9TactileVariant.outline,
+                                          variant: K9TactileVariant.outlined,
                                           compact: true,
                                           borderColor: const Color(0xFF1E3A8A),
                                           borderWidth: 1.5,
