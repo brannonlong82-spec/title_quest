@@ -47,6 +47,8 @@ class _SocialMediaViewState extends State<SocialMediaView> {
   static const Color _navy = Color(0xFF0F172A);
   static const Color _gold = Color(0xFFD97706);
 
+  static const Set<String> _livePlatforms = <String>{'bluesky'};
+
   static const List<_PlatformDef> _platforms = <_PlatformDef>[
     _PlatformDef(
       id: 'facebook',
@@ -391,6 +393,18 @@ class _SocialMediaViewState extends State<SocialMediaView> {
       await _handleBlueskyConnect(p);
       return;
     }
+    if (!_livePlatforms.contains(p.id)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Direct ${p.label} connection is coming soon and will be enabled automatically as it becomes available.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final currentVal = _currentConnections[p.id] ?? '';
     final ctrl = TextEditingController(text: currentVal);
     final result = await showDialog<String>(
@@ -672,6 +686,17 @@ class _SocialMediaViewState extends State<SocialMediaView> {
                             onPressed: () => _handleConnectTap(p),
                             icon: const Icon(Icons.check_circle, size: 15),
                             label: const Text('Connected', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          )
+                        else if (!_livePlatforms.contains(p.id))
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.blueGrey,
+                              side: const BorderSide(color: Color(0xFFCBD5E1)),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () => _handleConnectTap(p),
+                            icon: const Icon(Icons.schedule, size: 14),
+                            label: const Text('Coming Soon', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11.5)),
                           )
                         else
                           FilledButton.tonal(
