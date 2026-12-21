@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'manage_team_card.dart';
 import 'package:flutter/services.dart';
 import '../../core/api_client.dart';
 import '../../core/widgets/k9_empty_state.dart';
@@ -18,6 +19,8 @@ class KennelView extends StatefulWidget {
   final ValueChanged<JsonObj>? onUserUpdated;
   final VoidCallback? onQuickAddDog;
   final VoidCallback onSignOut;
+  final String? activeKennelId;
+  final String activeKennelName;
 
   const KennelView({
     super.key,
@@ -31,6 +34,8 @@ class KennelView extends StatefulWidget {
     this.onUserUpdated,
     this.onQuickAddDog,
     required this.onSignOut,
+    this.activeKennelId,
+    this.activeKennelName = 'My Show Day',
   });
 
   @override
@@ -613,7 +618,11 @@ class _KennelViewState extends State<KennelView> {
                 ),
               ),
               const SizedBox(height: 12),
-
+              ManageTeamCard(
+                api: widget.api,
+                kennelId: widget.activeKennelId,
+                kennelName: widget.activeKennelName,
+              ),
               // 2. Breeder & Litter Rollups (100% Synced with Supabase & PuppyBuyerCrmSheet)
               Card(
                 child: Padding(

@@ -221,4 +221,88 @@ class TitleQuestApi {
     if (res.statusCode >= 400) throw Exception(res.body);
     return jsonDecode(res.body) as JsonObj;
   }
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (authToken != null && authToken!.isNotEmpty) 'Authorization': 'Bearer $authToken',
+      };
+
+  // Kennel Workspaces & Memberships
+  Future<List<JsonObj>> fetchKennels() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/kennels'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Failed to load kennels');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['kennels'] as List<dynamic>? ?? []);
+    return list.cast<JsonObj>();
+  }
+
+  Future<JsonObj> createKennel({
+    required String name,
+    String akcDivision = '',
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/kennels'),
+      headers: _headers,
+      body: jsonEncode({
+        'name': name,
+        'akc_division': akcDivision,
+      }),
+    );
+    if (res.statusCode != 201 && res.statusCode != 200) {
+      throw Exception('Failed to create kennel');
+    }
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<List<JsonObj>> fetchKennelMembers(String kennelId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/kennels/$kennelId/members'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception('Failed to load kennel members');
+    }
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (data['members'] as List<dynamic>? ?? []);
+    return list.cast<JsonObj>();
+  }
+
+  Future<JsonObj> addKennelMember({
+    required String kennelId,
+    required String email,
+    required String role,
+    required bool allDogsAccess,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/kennels/$kennelId/members'),
+      headers: _headers,
+      body: jsonEncode({
+        'email': email,
+        'role': role,
+        'all_dogs_access': allDogsAccess,
+      }),
+    );
+    if (res.statusCode != 201 && res.statusCode != 200) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to invite member');
+    }
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<void> removeKennelMember({
+    required String kennelId,
+    required String userId,
+  }) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/kennels/$kennelId/members/$userId'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to remove member');
+    }
+  }
 }

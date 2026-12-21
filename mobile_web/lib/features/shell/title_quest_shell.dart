@@ -53,7 +53,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
   bool _loadingRoadmap = false;
   String _apiStatus = 'Connecting to Supabase...';
 
-    List<DogProfile> _dogs = [];
+      List<DogProfile> _dogs = [];
+  List<JsonObj> _kennels = [];
+  String? _activeKennelId; // null = "My Show Day (All My Dogs)"
   SocialLinksModel _kennelSocials = SocialLinksModel();
   bool _fallbackToKennelSocials = true;
   Map<String, List<ShowHistoryItem>> _historyByDogId = {};
@@ -163,8 +165,131 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     );
   }
 
+  String get _activeWorkspaceLabel {
+    if (_activeKennelId == null) return 'My Show Day';
+    for (final k in _kennels) {
+      if ((k['id'] ?? '').toString() == _activeKennelId) {
+        return (k['name'] ?? 'Kennel').toString();
+      }
+    }
+    return 'My Show Day';
+  }
+
+  Future<void> _loadKennelsFromApi() async {
+    try {
+      final list = await _api.fetchKennels();
+      if (mounted) {
+        setState(() => _kennels = list);
+      }
+    } catch (_) {}
+  }
+
+  void _openWorkspaceSwitcher() {
+    final userName = (_currentUser?['full_name'] ?? 'Account').toString();
+    final userEmail = (_currentUser?['email'] ?? '').toString();
+
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: const Color(0xFF1E3A8A),
+                    child: Text(
+                      userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(userName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        if (userEmail.isNotEmpty)
+                          Text(userEmail, style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const Divider(height: 24),
+              const Text(
+                'SWITCH WORKSPACE',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.blueGrey, letterSpacing: 0.6),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                tileColor: _activeKennelId == null ? const Color(0xFFEFF6FF) : null,
+                leading: const Icon(Icons.today, color: Color(0xFF1E3A8A)),
+                title: const Text('My Show Day (All My Dogs)', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Dogs you own, train, or handle across all kennels', style: TextStyle(fontSize: 12)),
+                trailing: _activeKennelId == null ? const Icon(Icons.check_circle, color: Color(0xFF1E3A8A)) : null,
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  setState(() => _activeKennelId = null);
+                  await _loadRosterFromSupabase();
+                },
+              ),
+              ..._kennels.map((k) {
+                final kId = (k['id'] ?? '').toString();
+                final kName = (k['name'] ?? 'Kennel').toString();
+                final role = (k['role'] ?? 'member').toString().toUpperCase();
+                final allDogs = k['all_dogs_access'] == true;
+                final isSelected = _activeKennelId == kId;
+                return ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  tileColor: isSelected ? const Color(0xFFEFF6FF) : null,
+                  leading: Icon(
+                    role == 'OWNER' ? Icons.house_siding : Icons.badge_outlined,
+                    color: role == 'OWNER' ? const Color(0xFFB45309) : const Color(0xFF065F46),
+                  ),
+                  title: Text(kName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    '$role • ${allDogs ? "All kennel dogs" : "Assigned dogs only"}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF1E3A8A)) : null,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    setState(() => _activeKennelId = kId);
+                    await _loadRosterFromSupabase();
+                  },
+                );
+              }),
+              const Divider(height: 24),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _signOut();
+                },
+                icon: const Icon(Icons.logout, size: 18),
+                label: const Text('Sign Out / Switch User'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadRosterFromSupabase() async {
     setState(() => _loadingRoster = true);
+    _loadKennelsFromApi();
     _loadKennelSocialsFromApi();
     try {
       final data = await _api.fetchRosterAndLogs();
@@ -752,6 +877,18 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           ],
         ),
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ActionChip(
+              visualDensity: VisualDensity.compact,
+              avatar: const Icon(Icons.swap_horiz, size: 15, color: Color(0xFF1E3A8A)),
+              label: Text(
+                _activeWorkspaceLabel,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+              ),
+              onPressed: _openWorkspaceSwitcher,
+            ),
+          ),
           IconButton(
             tooltip: 'Outdoor High-Contrast Mode',
             icon: Icon(widget.outdoorMode ? Icons.wb_sunny : Icons.wb_sunny_outlined),
@@ -853,6 +990,8 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             },
           ),
           KennelView(
+            activeKennelId: _activeKennelId,
+            activeKennelName: _activeWorkspaceLabel,
             api: _api,
             currentUser: _currentUser!,
             currentTier: _currentTier,
