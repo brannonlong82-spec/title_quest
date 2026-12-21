@@ -211,10 +211,8 @@ log.Printf("Warning: social_oauth_connections init failed: %v", err)
 
 // GET /api/v1/social/connections?profile_key=dog:...
 mux.HandleFunc("GET /api/v1/social/connections", func(w http.ResponseWriter, r *http.Request) {
-profileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
-if profileKey == "" {
-profileKey = "role:owner"
-}
+rawProfileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
+		profileKey := scopeSocialProfileKey(r, repo, rawProfileKey)
 conns := map[string]map[string]any{}
 
 if repo != nil && repo.Pool() != nil {
@@ -268,9 +266,7 @@ if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 writeJSONError(w, http.StatusBadRequest, "invalid request body")
 return
 }
-if strings.TrimSpace(req.ProfileKey) == "" {
-req.ProfileKey = "role:owner"
-}
+req.ProfileKey = scopeSocialProfileKey(r, repo, req.ProfileKey)
 if strings.TrimSpace(req.Handle) == "" || strings.TrimSpace(req.AppPassword) == "" {
 writeJSONError(w, http.StatusBadRequest, "handle and app_password are required")
 return
@@ -281,7 +277,7 @@ if err != nil {
 writeJSONError(w, http.StatusBadGateway, err.Error())
 return
 }
-conn.ProfileKey = strings.TrimSpace(req.ProfileKey)
+conn.ProfileKey = scopeSocialProfileKey(r, repo, req.ProfileKey)
 
 if err := saveSocialOAuthConn(r.Context(), repo, conn); err != nil {
 writeJSONError(w, http.StatusInternalServerError, "failed to save bluesky connection: "+err.Error())
@@ -301,10 +297,8 @@ _ = json.NewEncoder(w).Encode(map[string]any{
 // DELETE /api/v1/social/connections/{platform}?profile_key=...
 mux.HandleFunc("DELETE /api/v1/social/connections/{platform}", func(w http.ResponseWriter, r *http.Request) {
 platform := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
-profileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
-if profileKey == "" {
-profileKey = "role:owner"
-}
+rawProfileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
+		profileKey := scopeSocialProfileKey(r, repo, rawProfileKey)
 if err := deleteSocialOAuthConn(r.Context(), repo, profileKey, platform); err != nil {
 writeJSONError(w, http.StatusInternalServerError, "failed to disconnect: "+err.Error())
 return
@@ -327,9 +321,7 @@ if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 writeJSONError(w, http.StatusBadRequest, "invalid request body")
 return
 }
-if strings.TrimSpace(req.ProfileKey) == "" {
-req.ProfileKey = "role:owner"
-}
+req.ProfileKey = scopeSocialProfileKey(r, repo, req.ProfileKey)
 
 results := map[string]map[string]any{}
 for _, rawTarget := range req.Targets {

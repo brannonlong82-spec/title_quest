@@ -1000,6 +1000,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             onSignOut: _signOut,
           ),
           SocialMediaView(
+            key: ValueKey('social_${_currentUser?['id'] ?? 'anon'}_$_activeKennelId'),
             api: _api,
             dogs: _dogs,
             kennelName: kennelTitle,

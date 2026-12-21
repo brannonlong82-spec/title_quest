@@ -183,10 +183,7 @@ if clientID == "" {
 writeJSONError(w, http.StatusBadRequest, "X_CLIENT_ID is not configured on the server.")
 return
 }
-profileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
-if profileKey == "" {
-profileKey = "role:owner"
-}
+profileKey := scopeSocialProfileKey(r, repo, r.URL.Query().Get("profile_key"))
 verifier := randBase64URL(64)
 state := randBase64URL(24)
 redirectURI := xRedirectURI()
@@ -300,10 +297,7 @@ if clientID == "" {
 writeJSONError(w, http.StatusBadRequest, "REDDIT_CLIENT_ID is not configured on the server.")
 return
 }
-profileKey := strings.TrimSpace(r.URL.Query().Get("profile_key"))
-if profileKey == "" {
-profileKey = "role:owner"
-}
+profileKey := scopeSocialProfileKey(r, repo, r.URL.Query().Get("profile_key"))
 state := randBase64URL(24)
 redirectURI := redditRedirectURI()
 

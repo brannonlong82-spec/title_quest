@@ -99,9 +99,7 @@ return "http://127.0.0.1:8080/api/v1/social/canva/callback"
 }
 
 func getValidCanvaAccessToken(userKey string) (string, bool) {
-if userKey == "" {
-userKey = "default"
-}
+if userKey == "" || userKey == "default" { userKey = "anon" }
 canvaTokensMu.RLock()
 tok, ok := canvaTokens[userKey]
 canvaTokensMu.RUnlock()
@@ -289,10 +287,8 @@ json.NewEncoder(w).Encode(req)
 })
 // GET /api/v1/social/canva/status?user_key=...
 mux.HandleFunc("GET /api/v1/social/canva/status", func(w http.ResponseWriter, r *http.Request) {
-userKey := strings.TrimSpace(r.URL.Query().Get("user_key"))
-if userKey == "" {
-userKey = "default"
-}
+userKey := scopeCanvaUserKey(r, repo, r.URL.Query().Get("user_key"))
+if userKey == "" || userKey == "default" { userKey = "anon" }
 _, connected := getValidCanvaAccessToken(userKey)
 w.Header().Set("Content-Type", "application/json")
 json.NewEncoder(w).Encode(map[string]any{
@@ -316,10 +312,8 @@ json.NewEncoder(w).Encode(map[string]any{
 return
 }
 
-userKey := strings.TrimSpace(r.URL.Query().Get("user_key"))
-if userKey == "" {
-userKey = "default"
-}
+userKey := scopeCanvaUserKey(r, repo, r.URL.Query().Get("user_key"))
+if userKey == "" || userKey == "default" { userKey = "anon" }
 
 codeVerifier, err := generateRandomBase64URL(64) // 86-char URL-safe PKCE verifier (valid 43..128 chars)
 if err != nil {
