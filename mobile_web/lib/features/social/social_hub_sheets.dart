@@ -572,9 +572,33 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00C4CC), foregroundColor: Colors.white),
-                    icon: const Image(image: AssetImage('assets/icons/canva_icon.png'), width: 20, height: 20, fit: BoxFit.contain),
-                    label: Text(_loadingCanva ? 'Opening...' : (_canvaConnected ? 'Edit in Canva' : 'Connect Canva')),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF00C4CC),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        'assets/icons/canva_icon.png',
+                        width: 24,
+                        height: 24,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    label: Text(
+                      _loadingCanva ? 'Opening...' : (_canvaConnected ? 'Edit in Canva' : 'Connect Canva'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
                     onPressed: _loadingCanva ? null : (_canvaConnected ? _launchCanvaEditor : _connectCanvaAccount),
                   ),
                 ),
