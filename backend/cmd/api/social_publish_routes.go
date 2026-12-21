@@ -358,6 +358,30 @@ results[target] = map[string]any{
 "status":   "posted",
 "post_uri": uri,
 }
+} else if target == "x" {
+conn, ok := getSocialOAuthConn(r.Context(), repo, req.ProfileKey, "x")
+if !ok || conn.AccessToken == "" {
+results[target] = map[string]any{"status": "not_connected", "error": "Connect your X account first."}
+continue
+}
+id, err := publishToX(r.Context(), repo, conn, req.Caption)
+if err != nil {
+results[target] = map[string]any{"status": "error", "error": err.Error()}
+continue
+}
+results[target] = map[string]any{"status": "posted", "post_id": id}
+} else if target == "reddit" {
+conn, ok := getSocialOAuthConn(r.Context(), repo, req.ProfileKey, "reddit")
+if !ok || conn.AccessToken == "" {
+results[target] = map[string]any{"status": "not_connected", "error": "Connect your Reddit account first."}
+continue
+}
+_, err := publishToReddit(r.Context(), repo, conn, req.Caption)
+if err != nil {
+results[target] = map[string]any{"status": "error", "error": err.Error()}
+continue
+}
+results[target] = map[string]any{"status": "posted"}
 } else {
 results[target] = map[string]any{
 "status": "fallback_open_composer",
