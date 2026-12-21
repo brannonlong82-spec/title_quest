@@ -293,7 +293,6 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
 
   bool _loadingCanva = false;
   bool _checkingStatus = false;
-  bool _canvaConfigured = false;
   bool _canvaConnected = false;
   bool _showAdvancedOAuth = false;
 
@@ -458,58 +457,6 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
             ),
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: _canvaConnected ? const Color(0xFFECFDF5) : const Color(0xFFF0FDFA),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _canvaConnected ? const Color(0xFF6EE7B7) : const Color(0xFF99F6E4),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _canvaConnected ? Icons.verified_user : Icons.brush,
-                    color: _canvaConnected ? const Color(0xFF059669) : const Color(0xFF0D9488),
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _canvaConnected
-                              ? 'Canva Account Connected'
-                              : (_canvaConfigured ? 'Connect Your Canva Account' : 'Canva Quick-Launch Ready'),
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                        ),
-                        Text(
-                          _canvaConnected
-                              ? 'Autofills dog & title stats straight into a new Canva design.'
-                              : 'Link Canva once to auto-create sized brag graphics in your account.',
-                          style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (_canvaConnected)
-                    IconButton(
-                      tooltip: 'Refresh Canva connection status',
-                      onPressed: _checkingStatus ? null : _refreshCanvaStatus,
-                      icon: const Icon(Icons.refresh, size: 18),
-                    )
-                  else
-                    FilledButton.tonal(
-                      onPressed: _checkingStatus ? null : _connectCanvaAccount,
-                      child: const SizedBox.shrink(),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -626,8 +573,8 @@ class _CanvaPostStudioSheetState extends State<CanvaPostStudioSheet> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00C4CC)),
-                    icon: const Padding(padding: EdgeInsets.all(8), child: Image(image: AssetImage('assets/icons/canva_icon.png'), width: 20, height: 20, fit: BoxFit.contain)),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00C4CC), foregroundColor: Colors.white),
+                    icon: const Image(image: AssetImage('assets/icons/canva_icon.png'), width: 20, height: 20, fit: BoxFit.contain),
                     label: Text(_loadingCanva ? 'Opening...' : (_canvaConnected ? 'Edit in Canva' : 'Connect Canva')),
                     onPressed: _loadingCanva ? null : (_canvaConnected ? _launchCanvaEditor : _connectCanvaAccount),
                   ),
