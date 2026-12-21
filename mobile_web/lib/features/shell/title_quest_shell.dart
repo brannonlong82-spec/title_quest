@@ -877,18 +877,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
           ],
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ActionChip(
-              visualDensity: VisualDensity.compact,
-              avatar: const Icon(Icons.swap_horiz, size: 15, color: Color(0xFF1E3A8A)),
-              label: Text(
-                _activeWorkspaceLabel,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-              ),
-              onPressed: _openWorkspaceSwitcher,
-            ),
-          ),
+
           IconButton(
             tooltip: 'Outdoor High-Contrast Mode',
             icon: Icon(widget.outdoorMode ? Icons.wb_sunny : Icons.wb_sunny_outlined),
@@ -908,6 +897,7 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
             onAddDog: _openAddNewDataSheet,
             onScanOcr: _openAddNewDataSheet,
             onOpenSubscription: _openSubscriptionSheet,
+            onOpenAccountMenu: _openWorkspaceSwitcher,
             onSelectDogForRoadmap: (dogIdx) {
               setState(() {
                 _selectedDogIdx = dogIdx;

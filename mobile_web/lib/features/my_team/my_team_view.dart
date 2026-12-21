@@ -18,6 +18,7 @@ class MyTeamView extends StatelessWidget {
   final VoidCallback onAddDog;
   final VoidCallback onScanOcr;
   final VoidCallback onOpenSubscription;
+  final VoidCallback? onOpenAccountMenu;
   final ValueChanged<int> onSelectDogForRoadmap;
   final ValueChanged<DogProfile> onEditDog;
   final ValueChanged<DogProfile>? onOpenDogHistory;
@@ -34,6 +35,7 @@ class MyTeamView extends StatelessWidget {
     required this.onAddDog,
     required this.onScanOcr,
     required this.onOpenSubscription,
+    this.onOpenAccountMenu,
     required this.onSelectDogForRoadmap,
     required this.onEditDog,
     this.onOpenDogHistory,
@@ -641,7 +643,23 @@ class MyTeamView extends StatelessWidget {
                                                   ),
                                                 ),
                                                 const SizedBox(width: 8),
-                                                OutlinedButton.icon(
+                                                if (onOpenAccountMenu != null) ...[
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            visualDensity: VisualDensity.compact,
+                                            foregroundColor: const Color(0xFF1E3A8A),
+                                            side: const BorderSide(color: Color(0xFF93C5FD), width: 1.2),
+                                          ),
+                                          onPressed: onOpenAccountMenu,
+                                          icon: const Icon(Icons.manage_accounts_outlined, size: 15),
+                                          label: const Text(
+                                            'Switch / Log Out',
+                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                      ],
+                                      OutlinedButton.icon(
                                                   style: OutlinedButton.styleFrom(
                                                     padding: const EdgeInsets.symmetric(horizontal: 12),
                                                     side: const BorderSide(color: Color(0xFF0F172A), width: 1.4),
