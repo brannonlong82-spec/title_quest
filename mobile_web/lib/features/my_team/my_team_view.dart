@@ -643,22 +643,6 @@ class MyTeamView extends StatelessWidget {
                                                   ),
                                                 ),
                                                 const SizedBox(width: 8),
-                                                if (onOpenAccountMenu != null) ...[
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
-                                            foregroundColor: const Color(0xFF1E3A8A),
-                                            side: const BorderSide(color: Color(0xFF93C5FD), width: 1.2),
-                                          ),
-                                          onPressed: onOpenAccountMenu,
-                                          icon: const Icon(Icons.manage_accounts_outlined, size: 15),
-                                          label: const Text(
-                                            'Switch / Log Out',
-                                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                      ],
                                       OutlinedButton.icon(
                                                   style: OutlinedButton.styleFrom(
                                                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1189,6 +1173,16 @@ class MyTeamView extends StatelessWidget {
                                     spacing: 10,
                                     runSpacing: 6,
                                     children: [
+                                      if (onOpenAccountMenu != null)
+                                        K9TactileButton(
+                                          label: 'Switch / Log Out',
+                                          icon: Icons.manage_accounts_outlined,
+                                          variant: K9TactileVariant.outline,
+                                          compact: true,
+                                          borderColor: const Color(0xFF1E3A8A),
+                                          borderWidth: 1.5,
+                                          onPressed: onOpenAccountMenu!,
+                                        ),
                                       K9TactileButton(
                                         label: 'Current Plan: ${currentTier.toUpperCase()}',
                                         icon: Icons.workspace_premium,
