@@ -47,7 +47,7 @@ class _SocialMediaViewState extends State<SocialMediaView> {
   static const Color _navy = Color(0xFF0F172A);
   static const Color _gold = Color(0xFFD97706);
 
-  static const Set<String> _livePlatforms = <String>{'bluesky', 'tiktok'};
+  static const Set<String> _livePlatforms = <String>{'bluesky', 'facebook', 'instagram', 'tiktok', 'youtube'};
 
   static const List<_PlatformDef> _platforms = <_PlatformDef>[
     _PlatformDef(
