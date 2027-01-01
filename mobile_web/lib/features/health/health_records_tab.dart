@@ -254,6 +254,282 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
     }
   }
 
+  Future<void> _openAddRecordDialog({
+    String? presetType,
+    String? presetTitle,
+  }) async {
+    final dog = _selectedDog;
+    if (dog == null || _selectedDogId.isEmpty) return;
+
+    if (presetType != null) _recordType = presetType;
+    if (presetTitle != null) {
+      _titleCtrl.text = presetTitle;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) {
+        bool localSaving = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final presets = _presetsByCategory[_recordType] ?? const <String>[];
+            final width = MediaQuery.of(ctx).size.width;
+            final isWide = width >= 600;
+
+            return Dialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1E3A8A).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.add_circle_outline,
+                              color: Color(0xFF1E3A8A),
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Add Health Record • ${_dogNameOf(dog)}',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.of(dialogCtx).pop(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        initialValue: _recordType,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Information Type',
+                          isDense: true,
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'ofa_clearance',
+                            child: Text('OFA & CHIC Health Clearance (Hips, Elbows, Heart, Eyes)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'dna_panel',
+                            child: Text('DNA & Genetic Test Panel'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'vaccine',
+                            child: Text('Vaccine / Rabies / Titer'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'vet_exam',
+                            child: Text('Veterinary Exam / County License'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            setDialogState(() => _recordType = v);
+                            setState(() => _recordType = v);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: presets
+                            .map((p) => ActionChip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text(
+                                    p,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                                  ),
+                                  onPressed: () {
+                                    setDialogState(() => _titleCtrl.text = p);
+                                  },
+                                ))
+                            .toList(),
+                      ),
+                      const SizedBox(height: 12),
+                      if (isWide)
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: _titleCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Test / Vaccine Name *',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: _resultCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Result (e.g. Good / Normal)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: _certCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'OFA / Cert #',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        TextField(
+                          controller: _titleCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Test / Vaccine Name *',
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _resultCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Result',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _certCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'OFA / Cert #',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _adminDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                await _pickDateInto(_adminDateCtrl);
+                                setDialogState(() {});
+                              },
+                              decoration: const InputDecoration(
+                                labelText: 'Exam / Report Date',
+                                hintText: 'YYYY-MM-DD',
+                                suffixIcon: Icon(Icons.calendar_today, size: 16),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _dueDateCtrl,
+                              readOnly: true,
+                              onTap: () async {
+                                await _pickDateInto(_dueDateCtrl, defaultOffsetDays: 365);
+                                setDialogState(() {});
+                              },
+                              decoration: const InputDecoration(
+                                labelText: 'Expires / Next Due',
+                                hintText: 'YYYY-MM-DD',
+                                suffixIcon: Icon(Icons.event, size: 16),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _notesCtrl,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Evaluator / Clinic / Notes (optional)',
+                          isDense: true,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: localSaving ? null : () => Navigator.of(dialogCtx).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: localSaving
+                                ? null
+                                : () async {
+                                    if (_titleCtrl.text.trim().isEmpty) return;
+                                    setDialogState(() => localSaving = true);
+                                    await _addRecord();
+                                    if (dialogCtx.mounted) {
+                                      Navigator.of(dialogCtx).pop();
+                                    }
+                                  },
+                            icon: localSaving
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.save_outlined, size: 18),
+                            label: Text(localSaving ? 'Saving...' : 'Save Record'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   String _inferMimeFromExtension(String ext) {
     switch (ext.toLowerCase()) {
       case 'pdf':
@@ -1399,32 +1675,14 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 quickLook: _quickLook,
                 records: _records,
                 dogName: _dogNameOf(dog),
-                onAddCheckupTap: () {
-                  setState(() {
-                    _recordType = 'vet_exam';
-                    _titleCtrl.text = 'Annual Wellness Exam';
-                    _formExpanded = true;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Opened Annual Wellness Exam form below — scroll down to save.'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                },
-                onAddVaccineTap: () {
-                  setState(() {
-                    _recordType = 'vaccine';
-                    _titleCtrl.text = 'Rabies (3-Year)';
-                    _formExpanded = true;
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Opened Rabies / Vaccine form below — scroll down to save.'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                },
+                onAddCheckupTap: () => _openAddRecordDialog(
+                  presetType: 'vet_exam',
+                  presetTitle: 'Annual Wellness Exam',
+                ),
+                onAddVaccineTap: () => _openAddRecordDialog(
+                  presetType: 'vaccine',
+                  presetTitle: 'Rabies (3-Year)',
+                ),
                 onEditTap: () async {
                   final sex = _dogField(dog, 'sex', (x) => (x.sex ?? 'F').toString(), 'F');
                   final saved = await DogQuickLookSheet.show(
@@ -1481,12 +1739,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         ),
-                        onPressed: () => setState(() => _formExpanded = !_formExpanded),
-                        icon: Icon(_formExpanded ? Icons.expand_less : Icons.add, size: 16),
-                        label: Text(
-                          _formExpanded ? 'Hide Manual' : 'Add Manual',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                        ),
+                        onPressed: () => _openAddRecordDialog(),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text(
+                      'Add Manual Record',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
                       ),
                     ],
                   ),
