@@ -523,6 +523,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         _currentStage = 'Preparing files...';
         _currentFileProgress = 0.05;
       });
+      _goToStep(1);
 
       for (final file in files) {
         if (!mounted) return;
@@ -610,7 +611,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         );
         _drafts.add(fallback);
       }
-      _goToStep(1);
+      _goToStep(2);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -638,7 +639,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       draft.breedCtrl.text = _dogBreed(initDog);
     }
     _drafts.add(draft);
-    _goToStep(1);
+    _goToStep(2);
   }
 
   Future<void> _saveAll() async {
@@ -695,10 +696,16 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   }
 
   Widget _buildHeader() {
-    final title = _step == 0 ? 'Update My Team' : 'Review & Save (${_drafts.length} ${_drafts.length == 1 ? 'Dog' : 'Dogs'})';
+    final title = _step == 0
+        ? 'Update My Team'
+        : _step == 1
+            ? 'Analyzing Files...'
+            : 'Review & Save (${_drafts.length} ${_drafts.length == 1 ? 'Dog' : 'Dogs'})';
     final sub = _step == 0
-        ? 'Upload one or multiple PDFs/photos — the app sorts them by dog automatically'
-        : 'Verify each grouped dog card before saving';
+        ? 'Step 1 of 3 — Upload PDFs or photos to auto-sort by dog'
+        : _step == 1
+            ? 'Step 2 of 3 — AI is reading and grouping your documents'
+            : 'Step 3 of 3 — Verify each grouped dog card before saving';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
@@ -730,12 +737,12 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           ),
           const SizedBox(height: 8),
           Row(
-            children: List.generate(2, (i) {
+            children: List.generate(3, (i) {
               final active = i <= _step;
               return Expanded(
                 child: Container(
                   height: 4,
-                  margin: EdgeInsets.only(right: i == 0 ? 6 : 0),
+                  margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
                   decoration: BoxDecoration(
                     color: active ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0),
                     borderRadius: BorderRadius.circular(4),
@@ -1089,6 +1096,109 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     );
   }
 
+  Widget _buildStepAnalyzing() {
+    final remaining = (_totalFiles - _processedCount).clamp(0, _totalFiles);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E3A8A).withValues(alpha: 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.8, color: Color(0xFF1E3A8A)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'File ${(_processedCount + 1).clamp(1, _totalFiles)} of $_totalFiles',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Text(
+                      _formatEta(),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '$remaining ${remaining == 1 ? "file" : "files"} remaining • Elapsed: ${_elapsedSeconds}s',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  minHeight: 10,
+                  value: _totalFiles == 0
+                      ? null
+                      : ((_processedCount + _currentFileProgress) / _totalFiles).clamp(0.0, 1.0),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              Text(
+                'Current file: $_currentFileName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        minHeight: 6,
+                        value: _currentFileProgress.clamp(0.0, 1.0),
+                        color: const Color(0xFF0F766E),
+                        backgroundColor: const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${(_currentFileProgress * 100).round()}% • $_currentStage',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildStepReview() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -1139,7 +1249,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 icon: const Icon(Icons.keyboard_rounded),
                 label: const Text('Skip to Manual Entry', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               )
-            : FilledButton.icon(
+            : _step == 1
+                ? const Center(child: Text('Please wait while AI finishes sorting your documents...', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF64748B))))
+                : FilledButton.icon(
                 onPressed: (_saving || checkedCount == 0) ? null : _saveAll,
                 icon: const Icon(Icons.check_circle_outline_rounded),
                 label: Text(
@@ -1169,6 +1281,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 _buildStepUpload(),
+                _buildStepAnalyzing(),
                 _buildStepReview(),
               ],
             ),
