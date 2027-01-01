@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
+import '../../core/services/revenuecat_service.dart';
 import '../../core/utils/k9_haptics.dart';
 import '../../models/dog_profile.dart';
 import '../auth/auth_screen.dart';
@@ -18,6 +20,7 @@ import '../logs/center_action_menu.dart';
 import '../my_team/dog_form_sheet.dart';
 import '../my_team/my_team_view.dart';
 import '../path_title/path_to_title_view.dart';
+import '../subscription/billing_url_cleaner.dart';
 import '../subscription/subscription_sheet.dart';
 import '../trials/trials_view.dart';
 import 'quick_log_sheet.dart';
@@ -89,8 +92,58 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     if (mounted) {
       setState(() => _checkingSession = false);
       if (_currentUser != null) {
+        final uid = (_currentUser?['id'] ?? '').toString();
+        if (uid.isNotEmpty) {
+          await RevenueCatService.instance.logIn(uid);
+        }
+        await _handleBillingReturnFromWeb();
         await _loadRosterFromSupabase();
       }
+    }
+  }
+
+  Future<void> _refreshCurrentUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final freshUser = await _api.fetchCurrentUser();
+      await prefs.setString('tq_user_json', jsonEncode(freshUser));
+      if (mounted) {
+        setState(() => _currentUser = freshUser);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _handleBillingReturnFromWeb() async {
+    if (!kIsWeb) return;
+    final billingParam = Uri.base.queryParameters['billing'];
+    if (billingParam == null || billingParam.isEmpty) return;
+
+    final sessionId = Uri.base.queryParameters['session_id'] ?? '';
+    clearBillingQueryParams();
+
+    if (billingParam == 'success' && sessionId.isNotEmpty) {
+      try {
+        final state = await _api.syncStripeCheckoutSession(sessionId: sessionId);
+        await _refreshCurrentUser();
+        if (mounted) {
+          final tierLabel = (state['tier'] ?? _currentTier).toString().toUpperCase();
+          final statusLabel = (state['subscription_status'] ?? '').toString().toLowerCase();
+          final msg = statusLabel == 'trialing'
+              ? 'Your 30-day free trial for $tierLabel is active!'
+              : 'Your $tierLabel subscription is now active!';
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Payment received; confirming status shortly ($e)')),
+          );
+        }
+      }
+    } else if (billingParam == 'canceled' && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Checkout canceled — no charges were made.')),
+      );
     }
   }
 
@@ -106,10 +159,15 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
     _api.authToken = token;
 
     setState(() => _currentUser = user);
+    final uid = (user['id'] ?? '').toString();
+    if (uid.isNotEmpty) {
+      await RevenueCatService.instance.logIn(uid);
+    }
     await _loadRosterFromSupabase();
   }
 
   Future<void> _signOut() async {
+    await RevenueCatService.instance.logOut();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('tq_auth_token');
     await prefs.remove('tq_user_json');
@@ -388,11 +446,14 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
         api: _api,
         currentTier: _currentTier,
         currentDogCount: _dogs.length,
+        onRefreshUser: _refreshCurrentUser,
         onSelectTier: (newTier) async {
           final messenger = ScaffoldMessenger.of(context);
           final prefs = await SharedPreferences.getInstance();
           final res = await _api.updateSubscriptionTier(newTier);
-          final updatedUser = res['user'] as JsonObj;
+          final updatedUser = res['user'] is JsonObj
+              ? res['user'] as JsonObj
+              : await _api.fetchCurrentUser();
           await prefs.setString('tq_user_json', jsonEncode(updatedUser));
           if (mounted) {
             setState(() => _currentUser = updatedUser);

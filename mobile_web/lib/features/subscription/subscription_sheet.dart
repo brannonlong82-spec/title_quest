@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
+import '../../core/services/revenuecat_service.dart';
 import 'legal_policies_dialog.dart';
 
 /// Flip to `false` when the beta testing window closes to hide the Beta Tester tier.
@@ -10,6 +14,7 @@ class SubscriptionSheet extends StatefulWidget {
   final String currentTier;
   final int currentDogCount;
   final Future<void> Function(String newTier) onSelectTier;
+  final Future<void> Function()? onRefreshUser;
 
   const SubscriptionSheet({
     super.key,
@@ -17,6 +22,7 @@ class SubscriptionSheet extends StatefulWidget {
     required this.currentTier,
     required this.currentDogCount,
     required this.onSelectTier,
+    this.onRefreshUser,
   });
 
   @override
@@ -28,6 +34,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
   String _billingCycle = 'annual';
   bool _saving = false;
   JsonObj? _billingState;
+  Map<String, Package> _storePackages = {};
 
   String _normalizeTier(String raw) {
     final t = raw.toLowerCase().trim();
@@ -41,6 +48,37 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
     super.initState();
     _selectedTier = _normalizeTier(widget.currentTier);
     _loadBillingState();
+    _loadStoreOfferings();
+  }
+
+  Future<void> _loadStoreOfferings() async {
+    if (!RevenueCatService.instance.isConfigured) return;
+    try {
+      final pkgs = await RevenueCatService.instance.fetchPackagesByProductId();
+      if (mounted) setState(() => _storePackages = pkgs);
+    } catch (e) {
+      debugPrint('Could not load store offerings: $e');
+    }
+  }
+
+  String _displayPrice(String tier, String cycle, String fallback) {
+    if (!kIsWeb && _storePackages.isNotEmpty) {
+      final pid = RevenueCatService.productIdForPlan(tier, cycle);
+      Package? pkg = _storePackages[pid];
+      if (pkg == null) {
+        for (final entry in _storePackages.entries) {
+          if (entry.key.split(':').first == pid) {
+            pkg = entry.value;
+            break;
+          }
+        }
+      }
+      if (pkg != null) {
+        final suffix = cycle == 'monthly' ? ' / month' : ' / year';
+        return '${pkg.storeProduct.priceString}$suffix';
+      }
+    }
+    return fallback;
   }
 
   Future<void> _loadBillingState() async {
@@ -57,6 +95,11 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
         });
       }
     } catch (_) {}
+  }
+
+  String _currentWebReturnUrl() {
+    if (!kIsWeb) return '';
+    return '${Uri.base.origin}${Uri.base.path}';
   }
 
   String _formatDate(String iso) {
@@ -81,6 +124,16 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
     }
   }
 
+  bool get _isStripeConfigured => _billingState?['stripe_configured'] != false;
+  bool get _hasStripeCustomer => _billingState?['has_stripe_customer'] == true;
+  bool get _hasActiveSubscription => _billingState?['has_active_subscription'] == true;
+  bool get _trialEligible => _billingState?['trial_eligible'] != false;
+  String get _billingProvider => (_billingState?['billing_provider'] ?? 'stripe').toString().toLowerCase();
+  bool get _isStoreManaged => _billingProvider == 'google_play' || _billingProvider == 'apple_app_store';
+
+  String get _mobileStoreName =>
+      defaultTargetPlatform == TargetPlatform.iOS ? 'Apple App Store' : 'Google Play';
+
   Future<void> _activateBetaWithoutPayment() async {
     setState(() => _saving = true);
     try {
@@ -104,12 +157,17 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
     }
   }
 
-  Future<void> _openPaymentAndTrialCheckout() async {
-    final cardNumCtrl = TextEditingController();
-    final expCtrl = TextEditingController();
-    final cvcCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
+  Future<void> _openStripeCheckoutConsent() async {
+    if (!kIsWeb) return;
+    if (widget.api == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Billing API is unavailable.')),
+      );
+      return;
+    }
+
     final priceText = _priceForSelected();
+    final eligibleForTrial = _trialEligible;
     final renewalDate = _formatDate(DateTime.now().add(const Duration(days: 30)).toIso8601String());
 
     bool agreedToTerms = false;
@@ -124,7 +182,11 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
 
           return AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text('Start 30-Day Free Trial — ${_selectedTier.toUpperCase()}'),
+            title: Text(
+              eligibleForTrial
+                  ? 'Start 30-Day Free Trial — ${_selectedTier.toUpperCase()}'
+                  : 'Subscribe to ${_selectedTier.toUpperCase()}',
+            ),
             content: SizedBox(
               width: 480,
               child: SingleChildScrollView(
@@ -142,13 +204,17 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            r'Due Today: $0.00 (30-Day Free Trial)',
-                            style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
+                          Text(
+                            eligibleForTrial
+                                ? r'Due Today: $0.00 (30-Day Free Trial)'
+                                : 'Plan Total: $priceText',
+                            style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF065F46)),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Then $priceText starting $renewalDate, auto-renewing each billing period until canceled.',
+                            eligibleForTrial
+                                ? 'Then $priceText starting $renewalDate, auto-renewing each billing period until canceled.'
+                                : 'Auto-renews each billing period until canceled.',
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF065F46)),
                           ),
                         ],
@@ -167,11 +233,11 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.info_outline, size: 16, color: Color(0xFF1E3A8A)),
+                              const Icon(Icons.verified_user_outlined, size: 16, color: Color(0xFF1E3A8A)),
                               const SizedBox(width: 6),
                               const Expanded(
                                 child: Text(
-                                  'Your Right to Cancel & How to Cancel',
+                                  'Secure Checkout via Stripe',
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A)),
                                 ),
                               ),
@@ -188,66 +254,18 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '• Cancel anytime before $renewalDate and you will NOT be charged.\n'
-                            '• How to cancel in 2 taps: Open K9 Atlas -> tap your Plan Badge on My Team -> tap "Cancel Anytime" (or cancel via iPhone Settings / Google Play Subscriptions).',
+                            eligibleForTrial
+                                ? '• You will enter your payment method safely on Stripe\'s encrypted checkout page — K9 Atlas never sees or stores your card number.\n'
+                                  '• Cancel anytime before $renewalDate and you will NOT be charged.\n'
+                                  '• Cancel in 2 taps via Plan Badge -> "Cancel Anytime" or "Manage Billing".'
+                                : '• You will enter your payment method safely on Stripe\'s encrypted checkout page — K9 Atlas never sees or stores your card number.\n'
+                                  '• Cancel anytime via Plan Badge -> "Cancel Anytime" or "Manage Billing".',
                             style: const TextStyle(fontSize: 11.5, color: Colors.blueGrey, height: 1.4),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Cardholder Name',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: cardNumCtrl,
-                      keyboardType: TextInputType.number,
-                      maxLength: 19,
-                      decoration: const InputDecoration(
-                        labelText: 'Card Number',
-                        hintText: '4242 •••• •••• 4242',
-                        prefixIcon: Icon(Icons.credit_card),
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: expCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'MM/YY',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: cvcCtrl,
-                            obscureText: true,
-                            maxLength: 4,
-                            decoration: const InputDecoration(
-                              labelText: 'CVC',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                              counterText: '',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 22),
                     CheckboxListTile(
                       value: agreedToTerms,
                       dense: true,
@@ -258,7 +276,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const Text('I have read and agree to the ', style: TextStyle(fontSize: 12)),
-                          InkWell(
+                          GestureDetector(
                             onTap: () => LegalPoliciesDialog.show(ctx, initialTab: 1),
                             child: const Text(
                               'Terms of Service & Privacy Notice',
@@ -281,7 +299,9 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                       controlAffinity: ListTileControlAffinity.leading,
                       onChanged: (val) => setDialogState(() => agreedToAutoRenew = val ?? false),
                       title: Text(
-                        'I authorize K9 Atlas to charge my payment method $priceText automatically starting $renewalDate (after my 30-day free trial) and on a recurring basis until I cancel.',
+                        eligibleForTrial
+                            ? 'I authorize K9 Atlas to charge my payment method $priceText automatically starting $renewalDate (after my 30-day free trial) and on a recurring basis until I cancel.'
+                            : 'I authorize K9 Atlas to charge my payment method $priceText on a recurring basis until I cancel.',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -297,7 +317,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
               FilledButton.icon(
                 onPressed: canSubmit ? () => Navigator.pop(ctx, true) : null,
                 icon: const Icon(Icons.lock_outline, size: 16),
-                label: const Text('Agree & Start 30-Day Free Trial'),
+                label: const Text('Continue to Stripe Checkout'),
               ),
             ],
           );
@@ -309,33 +329,57 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
 
     setState(() => _saving = true);
     try {
-      final digits = cardNumCtrl.text.replaceAll(RegExp(r'\D'), '');
-      final last4 = digits.length >= 4 ? digits.substring(digits.length - 4) : '4242';
-      if (widget.api != null) {
-        final updatedBilling = await widget.api!.startAutoRenewTrial(
-          tier: _selectedTier,
-          billingCycle: _selectedTier == 'basic' ? 'annual' : _billingCycle,
-          cardLast4: last4,
-          agreedToTerms: agreedToTerms,
-          agreedToAutoRenew: agreedToAutoRenew,
-        );
-        if (mounted) setState(() => _billingState = updatedBilling);
+      final session = await widget.api!.createStripeCheckoutSession(
+        tier: _selectedTier,
+        billingCycle: _selectedTier == 'basic' ? 'annual' : _billingCycle,
+        agreedToTerms: agreedToTerms,
+        agreedToAutoRenew: agreedToAutoRenew,
+        returnUrl: _currentWebReturnUrl(),
+      );
+      final checkoutUrl = (session['url'] ?? '').toString();
+      if (checkoutUrl.isEmpty) {
+        throw Exception('Stripe checkout URL was not returned.');
       }
-      await widget.onSelectTier(_selectedTier);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Trial active! Auto-renews at $priceText on $renewalDate unless canceled anytime.',
-            ),
-          ),
-        );
-        Navigator.of(context, rootNavigator: true).pop();
+      final launched = await launchUrl(
+        Uri.parse(checkoutUrl),
+        webOnlyWindowName: '_self',
+      );
+      if (!launched) {
+        throw Exception('Could not open Stripe Checkout.');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Subscription error: $e')),
+          SnackBar(content: Text('Checkout error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openStripeBillingPortal() async {
+    if (!kIsWeb || widget.api == null) return;
+    setState(() => _saving = true);
+    try {
+      final portal = await widget.api!.createStripePortalSession(
+        returnUrl: _currentWebReturnUrl(),
+      );
+      final url = (portal['url'] ?? '').toString();
+      if (url.isEmpty) {
+        throw Exception('Stripe billing portal URL was not returned.');
+      }
+      final launched = await launchUrl(
+        Uri.parse(url),
+        webOnlyWindowName: '_self',
+      );
+      if (!launched) {
+        throw Exception('Could not open Stripe Billing Portal.');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open billing portal: $e')),
         );
       }
     } finally {
@@ -372,8 +416,17 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
       final updated = await widget.api!.cancelAutoRenewSubscription();
       if (mounted) {
         setState(() => _billingState = updated);
+        if (widget.onRefreshUser != null) await widget.onRefreshUser!();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Auto-renewal canceled. Full access remains active until $endStr.')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Auto-renewal canceled. Full access remains active until $endStr.')),
+          SnackBar(content: Text('Could not cancel subscription: $e')),
         );
       }
     } finally {
@@ -381,13 +434,215 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
     }
   }
 
+  Future<void> _resumeSubscription() async {
+    if (widget.api == null) return;
+    setState(() => _saving = true);
+    try {
+      final updated = await widget.api!.resumeAutoRenewSubscription();
+      if (mounted) {
+        setState(() => _billingState = updated);
+        if (widget.onRefreshUser != null) await widget.onRefreshUser!();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Auto-renewal resumed!')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not resume subscription: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _startMobileStorePurchase() async {
+    final productId = RevenueCatService.productIdForPlan(
+      _selectedTier,
+      _selectedTier == 'basic' ? 'annual' : _billingCycle,
+    );
+    if (productId.isEmpty) return;
+
+    setState(() => _saving = true);
+    try {
+      final outcome = await RevenueCatService.instance.purchaseProduct(productId);
+      if (outcome.cancelled) return;
+      if (!outcome.success) {
+        if (mounted && outcome.errorMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(outcome.errorMessage!)),
+          );
+        }
+        return;
+      }
+
+      if (widget.api != null) {
+        final synced = await widget.api!.syncRevenueCatSubscription();
+        if (mounted) setState(() => _billingState = synced);
+      }
+      if (widget.onRefreshUser != null) await widget.onRefreshUser!();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${_selectedTier.toUpperCase()} subscription activated via ${RevenueCatService.instance.storeName}!',
+            ),
+          ),
+        );
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Purchase completed; syncing access shortly ($e)')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _restoreMobilePurchases() async {
+    setState(() => _saving = true);
+    try {
+      final outcome = await RevenueCatService.instance.restorePurchases();
+      if (outcome.success) {
+        if (widget.api != null) {
+          final synced = await widget.api!.syncRevenueCatSubscription();
+          if (mounted) setState(() => _billingState = synced);
+        }
+        if (widget.onRefreshUser != null) await widget.onRefreshUser!();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Purchases restored!')),
+          );
+        }
+      } else if (mounted && outcome.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(outcome.errorMessage!)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restore failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openMobileStoreManagement() async {
+    final uri = Uri.parse(RevenueCatService.instance.manageSubscriptionsUrl);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Widget _buildPrimaryActionButton() {
+    final isBetaSelected = _selectedTier == 'beta';
+    final isCurrentlyBeta = widget.currentTier.toLowerCase().trim() == 'beta';
+
+    if (isBetaSelected) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: Colors.deepPurple.shade700),
+        onPressed: _saving || isCurrentlyBeta ? null : _activateBetaWithoutPayment,
+        icon: const Icon(Icons.science_outlined),
+        label: Text(
+          isCurrentlyBeta
+              ? 'Beta All-Access Active'
+              : 'Activate Free Beta All-Access (No Card Needed)',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+
+    // Mobile builds strictly use Google Play Billing / Apple App Store via RevenueCat (never Stripe).
+    if (!kIsWeb) {
+      if (_hasActiveSubscription && !_isStoreManaged) {
+        return OutlinedButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.language),
+          label: const Text(
+            'Active Web Subscription (Manage on Web)',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+        );
+      }
+      if (_hasActiveSubscription && _isStoreManaged) {
+        return FilledButton.icon(
+          onPressed: _saving ? null : _openMobileStoreManagement,
+          icon: const Icon(Icons.manage_accounts_outlined),
+          label: Text(
+            'Manage Subscription on $_mobileStoreName',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+          ),
+        );
+      }
+      final rcConfigured = RevenueCatService.instance.isConfigured;
+      return FilledButton.icon(
+        onPressed: _saving || !rcConfigured ? null : _startMobileStorePurchase,
+        icon: const Icon(Icons.storefront_outlined),
+        label: Text(
+          rcConfigured
+              ? 'Continue with $_mobileStoreName (${_displayPrice(_selectedTier, _selectedTier == 'basic' ? 'annual' : _billingCycle, _priceForSelected())})'
+              : '$_mobileStoreName Billing Not Configured',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+
+    if (_isStoreManaged && _hasActiveSubscription) {
+      final storeLabel = _billingProvider == 'apple_app_store' ? 'Apple App Store' : 'Google Play';
+      return OutlinedButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.phone_iphone),
+        label: Text(
+          'Managed via $storeLabel Subscriptions',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+
+    if (_hasActiveSubscription && !_isStoreManaged) {
+      return FilledButton.icon(
+        onPressed: _saving ? null : _openStripeBillingPortal,
+        icon: const Icon(Icons.manage_accounts_outlined),
+        label: const Text(
+          'Manage Plan in Stripe Billing Portal',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+
+    return FilledButton.icon(
+      onPressed: _saving || !_isStripeConfigured ? null : _openStripeCheckoutConsent,
+      icon: const Icon(Icons.lock_outline),
+      label: Text(
+        !_isStripeConfigured
+            ? 'Stripe Checkout Not Configured Yet'
+            : (_trialEligible
+                ? 'Start 30-Day Free Trial with Stripe (${_priceForSelected()} after)'
+                : 'Continue to Stripe Checkout (${_priceForSelected()})'),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isCanceled = _billingState?['cancel_at_period_end'] == true;
+    final subStatus = (_billingState?['subscription_status'] ?? '').toString().toLowerCase();
     final last4 = (_billingState?['payment_method_last4'] ?? '').toString();
+    final brand = (_billingState?['payment_method_brand'] ?? '').toString();
     final periodEnd = _formatDate((_billingState?['current_period_end'] ?? '').toString());
-    final isBetaSelected = _selectedTier == 'beta';
     final isCurrentlyBeta = widget.currentTier.toLowerCase().trim() == 'beta';
+    final cardDisplay = last4.isNotEmpty
+        ? (brand.isNotEmpty ? '$brand •••• $last4' : 'Card •••• $last4')
+        : 'Stripe';
 
     return Material(
       color: Colors.white,
@@ -412,55 +667,113 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
                   ),
                 ],
               ),
-              const Text(
-                '100% Ad-Free • Choose Beta Tester Access or a 30-Day Free Trial',
-                style: TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
+              Text(
+                kIsWeb
+                    ? '100% Ad-Free • Secure Web Billing via Stripe'
+                    : '100% Ad-Free • Mobile Subscriptions via $_mobileStoreName',
+                style: const TextStyle(fontSize: 13, color: Colors.blueGrey, fontWeight: FontWeight.w600),
               ),
-              if (last4.isNotEmpty && !isCurrentlyBeta) ...[
+              if (kIsWeb && !_isStripeConfigured && _billingState != null) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: isCanceled ? Colors.amber.shade50 : const Color(0xFFF8FAFC),
+                    color: Colors.orange.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.orange.shade300),
+                  ),
+                  child: const Text(
+                    'Stripe test keys are not configured on the backend yet. Add STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, and STRIPE_PRICE_* variables to enable checkout.',
+                    style: TextStyle(fontSize: 12, color: Colors.black87),
+                  ),
+                ),
+              ],
+              if ((_hasActiveSubscription || subStatus == 'past_due') && !isCurrentlyBeta) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isCanceled
+                        ? Colors.amber.shade50
+                        : (subStatus == 'past_due' ? Colors.red.shade50 : const Color(0xFFF8FAFC)),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isCanceled ? Colors.amber.shade400 : const Color(0xFFCBD5E1),
+                      color: isCanceled
+                          ? Colors.amber.shade400
+                          : (subStatus == 'past_due' ? Colors.red.shade300 : const Color(0xFFCBD5E1)),
                     ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
                         children: [
                           Text(
-                            isCanceled
-                                ? 'AUTO-RENEW CANCELED'
-                                : 'AUTO-RENEW ACTIVE (Card •••• $last4)',
+                            _isStoreManaged
+                                ? 'ACTIVE VIA ${_billingProvider == 'apple_app_store' ? 'APP STORE' : 'GOOGLE PLAY'}'
+                                : (subStatus == 'past_due'
+                                    ? 'PAYMENT PAST DUE ($cardDisplay)'
+                                    : (isCanceled
+                                        ? 'AUTO-RENEW CANCELED'
+                                        : '${subStatus == 'trialing' ? 'TRIALING' : 'AUTO-RENEW ACTIVE'} ($cardDisplay)')),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
-                              color: isCanceled ? Colors.amber.shade900 : const Color(0xFF065F46),
+                              color: isCanceled
+                                  ? Colors.amber.shade900
+                                  : (subStatus == 'past_due' ? Colors.red.shade900 : const Color(0xFF065F46)),
                             ),
                           ),
-                          if (!isCanceled)
-                            TextButton(
-                              onPressed: _saving ? null : _confirmCancelSubscription,
-                              child: Text(
-                                'Cancel Anytime',
-                                style: TextStyle(
-                                  color: Colors.red.shade700,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
-                              ),
+                          if (kIsWeb && !_isStoreManaged)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_hasStripeCustomer)
+                                  TextButton(
+                                    onPressed: _saving ? null : _openStripeBillingPortal,
+                                    child: const Text(
+                                      'Manage Billing',
+                                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                    ),
+                                  ),
+                                if (isCanceled)
+                                  TextButton(
+                                    onPressed: _saving ? null : _resumeSubscription,
+                                    child: const Text(
+                                      'Resume',
+                                      style: TextStyle(
+                                        color: Color(0xFF065F46),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  TextButton(
+                                    onPressed: _saving ? null : _confirmCancelSubscription,
+                                    child: Text(
+                                      'Cancel Anytime',
+                                      style: TextStyle(
+                                        color: Colors.red.shade700,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                         ],
                       ),
                       Text(
-                        isCanceled
-                            ? 'You will not be charged. Access remains active until $periodEnd.'
-                            : 'Next scheduled charge (${_billingState?['price_label'] ?? _priceForSelected()}): $periodEnd',
+                        _isStoreManaged
+                            ? 'Manage or cancel this subscription in your mobile app store settings.'
+                            : (isCanceled
+                                ? 'You will not be charged again. Access remains active until $periodEnd.'
+                                : 'Next scheduled charge (${_billingState?['price_label'] ?? _priceForSelected()}): $periodEnd'),
                         style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
                       ),
                     ],
@@ -498,7 +811,7 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
               _buildTierCard(
                 tierKey: 'basic',
                 title: 'Basic Handler',
-                price: r'$9.99 / year',
+                price: _displayPrice('basic', 'annual', r'$9.99 / year'),
                 subPrice: 'After 30-day free trial (Annual only)',
                 badge: '1 DOG • 100% AD-FREE',
                 accentColor: Colors.blueGrey.shade700,
@@ -513,7 +826,11 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
               _buildTierCard(
                 tierKey: 'silver',
                 title: 'Silver Competitor',
-                price: _billingCycle == 'monthly' ? r'$4.99 / month' : r'$49.99 / year',
+                price: _displayPrice(
+                  'silver',
+                  _billingCycle,
+                  _billingCycle == 'monthly' ? r'$4.99 / month' : r'$49.99 / year',
+                ),
                 subPrice: _billingCycle == 'monthly'
                     ? 'After 30-day free trial'
                     : r'After 30-day free trial (Save $10/yr)',
@@ -531,7 +848,11 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
               _buildTierCard(
                 tierKey: 'gold',
                 title: 'Gold Kennel & Pro',
-                price: _billingCycle == 'monthly' ? r'$8.99 / month' : r'$79.99 / year',
+                price: _displayPrice(
+                  'gold',
+                  _billingCycle,
+                  _billingCycle == 'monthly' ? r'$8.99 / month' : r'$79.99 / year',
+                ),
                 subPrice: _billingCycle == 'monthly'
                     ? 'After 30-day free trial'
                     : r'After 30-day free trial (Save $28/yr)',
@@ -548,26 +869,29 @@ class _SubscriptionSheetState extends State<SubscriptionSheet> {
               const SizedBox(height: 18),
               SizedBox(
                 height: 52,
-                child: FilledButton.icon(
-                  style: isBetaSelected
-                      ? FilledButton.styleFrom(backgroundColor: Colors.deepPurple.shade700)
-                      : null,
-                  onPressed: _saving
-                      ? null
-                      : (isBetaSelected
-                          ? (isCurrentlyBeta ? null : _activateBetaWithoutPayment)
-                          : _openPaymentAndTrialCheckout),
-                  icon: Icon(isBetaSelected ? Icons.science_outlined : Icons.credit_card),
-                  label: Text(
-                    isBetaSelected
-                        ? (isCurrentlyBeta
-                            ? 'Beta All-Access Active'
-                            : 'Activate Free Beta All-Access (No Card Needed)')
-                        : 'Continue to 30-Day Free Trial (${_priceForSelected()} after)',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                child: _buildPrimaryActionButton(),
+              ),
+              if (!kIsWeb && RevenueCatService.instance.isConfigured) ...[
+                const SizedBox(height: 6),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _restoreMobilePurchases,
+                    icon: const Icon(Icons.restore, size: 16),
+                    label: const Text(
+                      'Restore Purchases',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
-              ),
+              ],
+              if (!kIsWeb && !RevenueCatService.instance.isConfigured) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Build with --dart-define=${defaultTargetPlatform == TargetPlatform.iOS ? 'REVENUECAT_APPLE_API_KEY=appl_...' : 'REVENUECAT_GOOGLE_API_KEY=goog_...'} to enable $_mobileStoreName checkout.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+                ),
+              ],
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
