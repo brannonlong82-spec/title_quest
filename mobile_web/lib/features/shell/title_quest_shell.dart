@@ -930,13 +930,29 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
+        title: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/icons/thumbnail/k9_atlas.png',
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(kennelTitle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
             Text(_apiStatus, style: const TextStyle(fontSize: 11, color: Colors.teal)),
           ],
         ),
+              ),
+            ],
+          ),
         actions: [
 
           IconButton(
