@@ -362,7 +362,6 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
-        allowMultiple: true,
       );
       if (files.isEmpty) return;
 
