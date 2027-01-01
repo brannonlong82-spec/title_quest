@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 class DogQuickLookCard extends StatelessWidget {
   final dynamic dog;
+  final Map<String, dynamic>? quickLook;
   final List<dynamic> records;
   final String dogName;
   final VoidCallback? onEditTap;
@@ -9,6 +10,7 @@ class DogQuickLookCard extends StatelessWidget {
   const DogQuickLookCard({
     super.key,
     required this.dog,
+    this.quickLook,
     required this.records,
     required this.dogName,
     this.onEditTap,
@@ -133,14 +135,25 @@ class DogQuickLookCard extends StatelessWidget {
       .join(' ');
 
   String _field(String key, [String fallback = '']) {
-    if (dog is Map) return (dog[key] ?? fallback).toString();
+    if (quickLook != null && quickLook!.containsKey(key) && quickLook![key] != null) {
+      return quickLook![key].toString();
+    }
+    if (dog is Map && dog[key] != null) return dog[key].toString();
     try {
       final json = dog.toJson();
-      if (json is Map && json.containsKey(key)) {
-        return (json[key] ?? fallback).toString();
+      if (json is Map && json.containsKey(key) && json[key] != null) {
+        return json[key].toString();
       }
     } catch (_) {}
     return fallback;
+  }
+
+  List<String> _handlingFlags() {
+    final raw = quickLook?['temperament_handling_flags'] ?? (dog is Map ? dog['temperament_handling_flags'] : null);
+    if (raw is List) {
+      return raw.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList();
+    }
+    return const [];
   }
 
   @override
@@ -152,9 +165,15 @@ class DogQuickLookCard extends StatelessWidget {
     final sexLabel = sexRaw == 'M'
         ? (isAltered ? 'Male (Neutered)' : 'Male (Intact)')
         : (isAltered ? 'Female (Spayed)' : 'Female (Intact)');
+    final weightRaw = _field('latest_weight_lbs');
 
     final checkup = _nextDueStatus('vet_exam', titleContains: 'annual');
     final vax = _nextDueStatus('vaccine');
+
+    final vetName = _field('primary_vet_name');
+    final vetPhone = _field('primary_vet_phone');
+    final emergencyVet = _field('emergency_vet_info');
+    final allergies = _field('allergies_meds');
 
     final insProvider = _field('pet_insurance_provider');
     final insPolicy = _field('pet_insurance_policy_number');
@@ -167,6 +186,9 @@ class DogQuickLookCard extends StatelessWidget {
       ('Dogs', _field('temperament_dogs', 'unknown')),
       ('Animals', _field('temperament_other_animals', 'unknown')),
     ].where((e) => e.$2.isNotEmpty && e.$2 != 'unknown').toList();
+
+    final handlingFlags = _handlingFlags();
+    final hasVetRow = vetName.isNotEmpty || vetPhone.isNotEmpty || emergencyVet.isNotEmpty || allergies.isNotEmpty;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -200,6 +222,24 @@ class DogQuickLookCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
+              if (weightRaw.isNotEmpty && weightRaw != '0') ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$weightRaw lb',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -215,6 +255,17 @@ class DogQuickLookCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onEditTap != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Edit Quick Look',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: const Icon(Icons.edit_outlined, size: 17, color: Color(0xFF1E3A8A)),
+                  onPressed: onEditTap,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -248,30 +299,100 @@ class DogQuickLookCard extends StatelessWidget {
               ),
             ],
           ),
-          if (tempTags.isNotEmpty) ...[
+          if (hasVetRow) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (vetName.isNotEmpty || vetPhone.isNotEmpty)
+                    Row(
+                      children: [
+                        const Icon(Icons.local_hospital_outlined, size: 15, color: Color(0xFFB91C1C)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Vet: ${[vetName, vetPhone].where((s) => s.isNotEmpty).join(' • ')}',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (emergencyVet.isNotEmpty) ...[
+                    if (vetName.isNotEmpty || vetPhone.isNotEmpty) const SizedBox(height: 3),
+                    Text(
+                      'Emergency: $emergencyVet',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFFB91C1C), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                  if (allergies.isNotEmpty) ...[
+                    if (vetName.isNotEmpty || vetPhone.isNotEmpty || emergencyVet.isNotEmpty) const SizedBox(height: 3),
+                    Text(
+                      'Allergies / Meds: $allergies',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (tempTags.isNotEmpty || handlingFlags.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: tempTags.map((t) {
-                final c = _tempColor(t.$2);
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: c.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: c.withValues(alpha: 0.35)),
-                  ),
-                  child: Text(
-                    '${t.$1}: ${_prettyTag(t.$2)}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c,
+              children: [
+                ...tempTags.map((t) {
+                  final c = _tempColor(t.$2);
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: c.withValues(alpha: 0.35)),
+                    ),
+                    child: Text(
+                      '${t.$1}: ${_prettyTag(t.$2)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: c,
+                      ),
+                    ),
+                  );
+                }),
+                ...handlingFlags.map(
+                  (flag) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFCA5A5)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.warning_amber_rounded, size: 12, color: Color(0xFFB91C1C)),
+                        const SizedBox(width: 4),
+                        Text(
+                          flag,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFB91C1C),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              }).toList(),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 10),
@@ -296,7 +417,7 @@ class DogQuickLookCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       insProvider.isEmpty
-                          ? 'Pet Insurance: Not added yet'
+                          ? 'Pet Insurance, Vet & Temperament: Tap to add'
                           : '$insProvider${insPolicy.isNotEmpty ? " • Policy #$insPolicy" : ""}${insRenewal.isNotEmpty ? " • Renews $insRenewal" : ""}${insPhone.isNotEmpty ? " • $insPhone" : ""}',
                       style: TextStyle(
                         fontSize: 12,
@@ -307,6 +428,8 @@ class DogQuickLookCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onEditTap != null)
+                    const Icon(Icons.chevron_right, size: 16, color: Color(0xFF94A3B8)),
                 ],
               ),
             ),

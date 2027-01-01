@@ -63,4 +63,27 @@ extension DogsRosterApi on TitleQuestApi {
       throw Exception(res.body.isNotEmpty ? res.body : 'Failed to save dog photo & socials');
     }
   }
+
+  Future<JsonObj> fetchDogQuickLook(String dogId) async {
+    final res = await http.get(
+      Uri.parse('${TitleQuestApi.baseUrl}/dogs/$dogId/quick-look'),
+      headers: headers,
+    );
+    if (res.statusCode >= 400) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to load quick look profile');
+    }
+    return jsonDecode(res.body) as JsonObj;
+  }
+
+  Future<JsonObj> updateDogQuickLook(String dogId, JsonObj payload) async {
+    final res = await http.put(
+      Uri.parse('${TitleQuestApi.baseUrl}/dogs/$dogId/quick-look'),
+      headers: headers,
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode >= 400) {
+      throw Exception(res.body.isNotEmpty ? res.body : 'Failed to save quick look profile');
+    }
+    return jsonDecode(res.body) as JsonObj;
+  }
 }

@@ -1,4 +1,5 @@
 import 'dog_quick_look_card.dart';
+import 'dog_quick_look_sheet.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -48,6 +49,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
   bool _formExpanded = false;
   List<JsonObj> _records = [];
   JsonObj? _audit;
+  JsonObj? _quickLook;
 
   static const List<String> _categoryOrder = [
     'ofa_clearance',
@@ -160,7 +162,10 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
       if (mounted) setState(() => _loading = false);
       return;
     }
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _quickLook = null;
+    });
     try {
       final dog = _selectedDog;
       final listFuture = widget.api.fetchHealthRecords(dogId: _selectedDogId);
@@ -173,9 +178,14 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
           )
           .then<JsonObj?>((v) => v)
           .catchError((_) => null);
+      final quickLookFuture = widget.api
+          .fetchDogQuickLook(_selectedDogId)
+          .then<JsonObj?>((v) => v)
+          .catchError((_) => null);
 
       final list = await listFuture;
       final auditRes = await auditFuture;
+      final quickLookRes = await quickLookFuture;
 
       final deduped = <JsonObj>[];
       final seen = <String>{};
@@ -190,6 +200,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
         setState(() {
           _records = deduped;
           _audit = auditRes;
+          _quickLook = quickLookRes;
           if (deduped.isNotEmpty) _formExpanded = false;
         });
       }
@@ -630,8 +641,7 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
     if (checklist.isEmpty && dueAlerts.isEmpty) return const SizedBox.shrink();
 
-    return DogQuickLookCard(dog: _selectedDog, records: _records, dogName: _dogNameOf(_selectedDog)),
-              Container(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1384,6 +1394,26 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 subtitle: 'Add a dog on My Team first to log OFA clearances, CHIC numbers, DNA panels, and vaccine due dates.',
               )
             else ...[
+              DogQuickLookCard(
+                dog: dog,
+                quickLook: _quickLook,
+                records: _records,
+                dogName: _dogNameOf(dog),
+                onEditTap: () async {
+                  final sex = _dogField(dog, 'sex', (x) => (x.sex ?? 'F').toString(), 'F');
+                  final saved = await DogQuickLookSheet.show(
+                    context,
+                    api: widget.api,
+                    dogId: _selectedDogId,
+                    dogName: _dogNameOf(dog),
+                    sex: sex,
+                    initialData: _quickLook,
+                  );
+                  if (saved != null && mounted) {
+                    setState(() => _quickLook = saved);
+                  }
+                },
+              ),
               if (!_loading) _buildAgentAuditCard(dog),
 
               Wrap(
