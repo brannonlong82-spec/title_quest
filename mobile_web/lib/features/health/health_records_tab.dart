@@ -630,7 +630,8 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
 
     if (checklist.isEmpty && dueAlerts.isEmpty) return const SizedBox.shrink();
 
-    return Container(
+    return DogQuickLookCard(dog: _selectedDog, records: _records, dogName: _dogNameOf(_selectedDog)),
+              Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
