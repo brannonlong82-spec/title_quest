@@ -288,9 +288,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     try {
       final XFile? picked = await _picker.pickImage(
         source: ImageSource.camera,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 75,
       );
       if (picked == null) {
         if (mounted) {
