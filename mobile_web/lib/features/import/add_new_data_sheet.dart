@@ -1,11 +1,8 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
-import '../../core/widgets/k9_tactile_button.dart';
-import '../../models/dog_profile.dart';
-import 'import_conflict_helper.dart';
+import 'file_bytes_reader.dart';
 
 class _TitleEntryDraft {
   final String uid;
@@ -54,7 +51,7 @@ class _TitleEntryDraft {
 
 class _HealthEntryDraft {
   final String uid;
-  String category = 'ofa_clearance';
+  String category;
   final TextEditingController titleCtrl;
   final TextEditingController resultCtrl;
   final TextEditingController regNumCtrl;
@@ -65,6 +62,7 @@ class _HealthEntryDraft {
 
   _HealthEntryDraft({
     required this.uid,
+    this.category = 'ofa_clearance',
     String title = '',
     String result = '',
     String regNum = '',
@@ -109,20 +107,20 @@ class _HealthEntryDraft {
 
 class AddNewDataSheet extends StatefulWidget {
   final TitleQuestApi api;
-  final List<DogProfile> dogs;
-  final String userKey;
+  final List<dynamic> dogs;
   final String currentTier;
+  final Future<void> Function(JsonObj payload, String? targetDogId) onImportConfirmed;
   final VoidCallback? onOpenRegistryImport;
-  final Future<void> Function(JsonObj payload, String? targetDogId) onSaveData;
+  final String? initialDogId;
 
   const AddNewDataSheet({
     super.key,
     required this.api,
     required this.dogs,
-    required this.userKey,
-    required this.currentTier,
+    this.currentTier = 'beta',
+    required this.onImportConfirmed,
     this.onOpenRegistryImport,
-    required this.onSaveData,
+    this.initialDogId,
   });
 
   @override
@@ -130,94 +128,75 @@ class AddNewDataSheet extends StatefulWidget {
 }
 
 class _AddNewDataSheetState extends State<AddNewDataSheet> {
-  final _imagePicker = ImagePicker();
-  int _uidSeq = 0;
+  final PageController _pageCtrl = PageController();
+  int _step = 0;
 
-  bool _isNewDog = false;
+  // Step 1: Target & Categories
+  bool _isNewDog = true;
   String? _selectedDogId;
+  final Set<String> _selectedCategories = {'identification'};
 
-  final Set<String> _selectedCategories = <String>{'identification'};
+  // Step 2: Intake / OCR state
+  bool _extracting = false;
+  bool _saving = false;
+  String? _scanFileName;
+  String? _scanWarning;
+  final Set<String> _autoFilledFields = {};
+  final Set<String> _detectedExtraCategories = {};
+  String _sourceSystem = 'manual';
+  String _sourceReference = '';
 
-  static const List<(String, String)> _categoryDefs = [
-    ('identification', 'Identification'),
-    ('titles', 'Titles & Results'),
-    ('health', 'Health, Clearances & Heat'),
-    ('pedigree', 'Pedigree & Lineage'),
-    ('provenance', 'Provenance & Notes'),
-  ];
-
-  static const List<(String, String)> _sportOptions = [
-    ('conformation', 'Conformation'),
-    ('agility', 'Agility'),
-    ('rally', 'Rally'),
-    ('obedience', 'Obedience'),
-    ('scent_work', 'Scent Work'),
-    ('fast_cat', 'Fast CAT'),
-    ('therapy', 'Therapy Dog'),
-  ];
-
-  static const List<(String, String)> _healthCategories = [
-    ('ofa_clearance', 'OFA / CHIC Clearance'),
-    ('dna_panel', 'DNA / Genetic Panel'),
-    ('vaccine', 'Vaccine / Titer'),
-    ('vet_exam', 'Vet / Eye / Cardiac Exam'),
-  ];
-
-  // Single-value identity & lineage fields
+  // Step 3: Form Controllers (Full-width friendly!)
   final _callNameCtrl = TextEditingController();
   final _regNameCtrl = TextEditingController();
   final _breedCtrl = TextEditingController();
   final _dobCtrl = TextEditingController();
-  String _sex = 'F';
+  String _sex = 'Female';
+
+  final List<TextEditingController> _colorCtrls = [TextEditingController()];
+  final List<TextEditingController> _registryCtrls = [TextEditingController()];
+  final List<TextEditingController> _microchipCtrls = [TextEditingController()];
+
   final _sireCtrl = TextEditingController();
   final _damCtrl = TextEditingController();
+  final _breederCtrl = TextEditingController();
+  final _ownerCtrl = TextEditingController();
 
-  // Repeatable (+) multi-value field lists
-  final List<TextEditingController> _colorCtrls = [];
-  final List<TextEditingController> _registryCtrls = [];
-  final List<TextEditingController> _microchipCtrls = [];
-  final List<_TitleEntryDraft> _titleEntries = [];
-  final List<_HealthEntryDraft> _healthEntries = [];
-  final List<TextEditingController> _heatNoteCtrls = [];
-  final List<TextEditingController> _breederCtrls = [];
-  final List<TextEditingController> _ownerCtrls = [];
-  final List<TextEditingController> _noteCtrls = [];
+  final List<_TitleEntryDraft> _titles = [];
+  final List<_HealthEntryDraft> _healthItems = [];
+  final List<TextEditingController> _noteCtrls = [TextEditingController()];
 
-  String _sourceSystem = 'manual';
-  String _sourceReference = '';
-  String? _attachedFileName;
-  bool _parsingDoc = false;
-  bool _saving = false;
-  String? _error;
-
-  String _nextUid() => 'row_${++_uidSeq}';
+  int _uidSeq = 1;
+  String _nextUid(String prefix) => '${prefix}_${_uidSeq++}';
 
   @override
   void initState() {
     super.initState();
-    if (widget.dogs.isNotEmpty) {
-      _selectedDogId = widget.dogs.first.id;
+    if (widget.initialDogId != null && widget.initialDogId!.isNotEmpty) {
+      _isNewDog = false;
+      _selectedDogId = widget.initialDogId;
       _applySelectedDogAsNameSourceOfTruth();
+    } else if (widget.dogs.isEmpty) {
+      _isNewDog = true;
+    } else {
+      _isNewDog = true;
+      _selectedDogId = _dogId(widget.dogs.first);
     }
-    _colorCtrls.add(TextEditingController());
-    _registryCtrls.add(TextEditingController());
-    _microchipCtrls.add(TextEditingController());
-    _titleEntries.add(_TitleEntryDraft(uid: _nextUid()));
-    _healthEntries.add(_HealthEntryDraft(uid: _nextUid()));
-    _heatNoteCtrls.add(TextEditingController());
-    _breederCtrls.add(TextEditingController());
-    _ownerCtrls.add(TextEditingController());
-    _noteCtrls.add(TextEditingController());
+    _titles.add(_TitleEntryDraft(uid: _nextUid('t')));
+    _healthItems.add(_HealthEntryDraft(uid: _nextUid('h')));
   }
 
   @override
   void dispose() {
+    _pageCtrl.dispose();
     _callNameCtrl.dispose();
     _regNameCtrl.dispose();
     _breedCtrl.dispose();
     _dobCtrl.dispose();
     _sireCtrl.dispose();
     _damCtrl.dispose();
+    _breederCtrl.dispose();
+    _ownerCtrl.dispose();
     for (final c in _colorCtrls) {
       c.dispose();
     }
@@ -227,20 +206,11 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     for (final c in _microchipCtrls) {
       c.dispose();
     }
-    for (final t in _titleEntries) {
+    for (final t in _titles) {
       t.dispose();
     }
-    for (final h in _healthEntries) {
+    for (final h in _healthItems) {
       h.dispose();
-    }
-    for (final c in _heatNoteCtrls) {
-      c.dispose();
-    }
-    for (final c in _breederCtrls) {
-      c.dispose();
-    }
-    for (final c in _ownerCtrls) {
-      c.dispose();
     }
     for (final c in _noteCtrls) {
       c.dispose();
@@ -248,1135 +218,931 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     super.dispose();
   }
 
+  String _dogStr(dynamic d, String key, String Function(dynamic) getter) {
+    if (d == null) return '';
+    if (d is Map) return (d[key] ?? '').toString().trim();
+    try {
+      return getter(d).trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  String _dogId(dynamic d) => _dogStr(d, 'id', (x) => (x.id ?? '').toString());
+  String _dogCallName(dynamic d) => _dogStr(d, 'call_name', (x) => (x.callName ?? '').toString());
+  String _dogRegName(dynamic d) => _dogStr(d, 'registered_name', (x) => (x.registeredName ?? '').toString());
+  String _dogBreed(dynamic d) => _dogStr(d, 'breed', (x) => (x.breed ?? '').toString());
+
+  dynamic get _selectedDogObj {
+    if (_isNewDog || widget.dogs.isEmpty) return null;
+    for (final d in widget.dogs) {
+      if (_dogId(d) == _selectedDogId) return d;
+    }
+    return widget.dogs.first;
+  }
+
   void _applySelectedDogAsNameSourceOfTruth() {
-    if (_isNewDog || widget.dogs.isEmpty) return;
-    final matches = widget.dogs.where((d) => d.id == _selectedDogId).toList();
-    final dog = matches.isNotEmpty ? matches.first : widget.dogs.first;
-    _selectedDogId = dog.id;
-    _callNameCtrl.text = dog.callName.trim();
-    _regNameCtrl.text = dog.registeredName.trim();
-  }
-
-  void _fillIfNotEmpty(TextEditingController ctrl, dynamic rawVal) {
-    final val = (rawVal ?? '').toString().trim();
-    if (val.isNotEmpty) {
-      ctrl.text = val;
+    final dog = _selectedDogObj;
+    if (dog == null) return;
+    _selectedDogId = _dogId(dog);
+    _callNameCtrl.text = _dogCallName(dog);
+    _regNameCtrl.text = _dogRegName(dog);
+    if (_breedCtrl.text.trim().isEmpty) {
+      _breedCtrl.text = _dogBreed(dog);
     }
   }
 
-  void _populateStringList(List<TextEditingController> ctrls, List<String> incoming) {
-    final cleaned = incoming.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    if (cleaned.isEmpty) return;
-    int idx = 0;
-    for (final val in cleaned) {
-      if (ctrls.any((c) => c.text.trim().toLowerCase() == val.toLowerCase())) {
-        continue;
-      }
-      while (idx < ctrls.length && ctrls[idx].text.trim().isNotEmpty) {
-        idx++;
-      }
-      if (idx < ctrls.length) {
-        ctrls[idx].text = val;
-      } else {
-        ctrls.add(TextEditingController(text: val));
-      }
-      idx++;
+  void _goToStep(int step) {
+    setState(() => _step = step);
+    _pageCtrl.animateToPage(
+      step,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _fillIfNotEmpty(TextEditingController ctrl, dynamic val, String fieldKey) {
+    final s = (val ?? '').toString().trim();
+    if (s.isNotEmpty) {
+      ctrl.text = s;
+      _autoFilledFields.add(fieldKey);
     }
   }
 
-  List<String> _collectNonEmpty(List<TextEditingController> ctrls) =>
-      ctrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
-
-  Future<void> _runDocumentExtraction({
-    required String fileName,
-    required String mimeType,
-    required String base64Data,
-  }) async {
-    setState(() {
-      _parsingDoc = true;
-      _error = null;
-      _attachedFileName = fileName;
-      _sourceSystem = 'ocr_document';
-      _sourceReference = fileName;
-    });
-
-    try {
-      final existingNotes = _collectNonEmpty(_noteCtrls).join('\n');
-      final res = await widget.api.postJson(
-        '/ocr/scan',
-        <String, dynamic>{
-          'user_key': widget.userKey,
-          'tier': widget.currentTier,
-          'raw_text': existingNotes,
-          'image_base64': base64Data,
-          'mime_type': mimeType,
-          'source_system': 'ocr_document',
-          'source_reference': fileName,
-        },
-      );
-
-      final warnMsg = (res['warning'] ?? '').toString().trim();
-      final parsed = (res['parsed'] as Map?) ?? res;
-      if (!mounted) return;
-      if (warnMsg.isNotEmpty) {
-        _error = warnMsg;
-      }
-
-      setState(() {
-        final rawOwners = parsed['owners'];
-        final ownersList = rawOwners is List
-            ? rawOwners.map((e) => e.toString()).toList()
-            : <String>[];
-
-        final hasPedigree = (parsed['sire_name'] ?? '').toString().trim().isNotEmpty ||
-            (parsed['dam_name'] ?? '').toString().trim().isNotEmpty ||
-            (parsed['breeder_name'] ?? '').toString().trim().isNotEmpty ||
-            ownersList.isNotEmpty;
-        if (hasPedigree) _selectedCategories.add('pedigree');
-
-        final healthList = parsed['health_records'];
-        if (healthList is List && healthList.isNotEmpty) {
-          _selectedCategories.add('health');
-        }
-
-        final assessment = parsed['assessment'];
-        if (assessment is Map &&
-            ((assessment['event_name'] ?? '').toString().trim().isNotEmpty ||
-                (assessment['class_name'] ?? '').toString().trim().isNotEmpty)) {
-          _selectedCategories.add('titles');
-        }
-
-        final bool lockSelectedDogNames =
-            !_isNewDog && _selectedDogId != null && _selectedDogId!.isNotEmpty;
-        if (lockSelectedDogNames) {
-          _applySelectedDogAsNameSourceOfTruth();
-        } else {
-          _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint']);
-          _fillIfNotEmpty(_regNameCtrl, parsed['registered_name']);
-        }
-        if (!_isNewDog && widget.dogs.isNotEmpty) {
-          final extCall = (_callNameCtrl.text).trim().toLowerCase();
-          final extReg = (_regNameCtrl.text).trim().toLowerCase();
-          final extAkc = (parsed['akc_number'] ?? '').toString().trim().toLowerCase();
-          for (final d in widget.dogs) {
-            final dCall = d.callName.trim().toLowerCase();
-            final dReg = d.registeredName.trim().toLowerCase();
-            final dAkc = d.akcNumber.trim().toLowerCase();
-            if ((extAkc.isNotEmpty && dAkc == extAkc) ||
-                (extCall.isNotEmpty && dCall == extCall) ||
-                (extReg.isNotEmpty && (dReg == extReg || (dCall.isNotEmpty && extReg.contains(dCall))))) {
-              _selectedDogId = d.id;
-              break;
-            }
-          }
-        }
-        _fillIfNotEmpty(_breedCtrl, parsed['breed']);
-        _fillIfNotEmpty(_dobCtrl, parsed['date_of_birth']);
-        final s = (parsed['sex'] ?? '').toString().trim().toUpperCase();
-        if (s == 'M' || s == 'F') _sex = s;
-
-        final rawColors = (parsed['color'] ?? '').toString().split(',');
-        _populateStringList(_colorCtrls, rawColors);
-
-        final regNums = <String>[
-          (parsed['akc_number'] ?? '').toString(),
-          (parsed['dna_profile_number'] ?? '').toString(),
-          (parsed['chic_number'] ?? '').toString(),
-        ];
-        _populateStringList(_registryCtrls, regNums);
-
-        final chips = (parsed['microchip_number'] ?? '').toString().split(',');
-        _populateStringList(_microchipCtrls, chips);
-
-        _fillIfNotEmpty(_sireCtrl, parsed['sire_name']);
-        _fillIfNotEmpty(_damCtrl, parsed['dam_name']);
-        _populateStringList(
-          _breederCtrls,
-          (parsed['breeder_name'] ?? '').toString().split(','),
-        );
-        _populateStringList(_ownerCtrls, ownersList);
-
-        if (assessment is Map) {
-          final evName = (assessment['event_name'] ?? '').toString().trim();
-          final clsName = (assessment['class_name'] ?? '').toString().trim();
-          if (evName.isNotEmpty || clsName.isNotEmpty) {
-            final target = _titleEntries.firstWhere(
-              (t) => !t.hasContent,
-              orElse: () {
-                final added = _TitleEntryDraft(uid: _nextUid());
-                _titleEntries.add(added);
-                return added;
-              },
-            );
-            _fillIfNotEmpty(target.eventNameCtrl, evName);
-            _fillIfNotEmpty(target.eventDateCtrl, assessment['event_date']);
-            _fillIfNotEmpty(target.classNameCtrl, clsName);
-            _fillIfNotEmpty(target.judgeNameCtrl, assessment['evaluator_name']);
-            _fillIfNotEmpty(target.pointsOrLegsCtrl, assessment['score']);
-          }
-        }
-
-        if (healthList is List && healthList.isNotEmpty) {
-          for (final rawH in healthList) {
-            if (rawH is Map) {
-              final hTitle = (rawH['title'] ?? '').toString().trim();
-              final hRes = (rawH['result_value'] ?? '').toString().trim();
-              final hReg = (rawH['registry_number'] ?? '').toString().trim();
-              if (hTitle.isEmpty && hRes.isEmpty && hReg.isEmpty) continue;
-
-              final rawCat = (rawH['category'] ?? 'ofa_clearance').toString().trim();
-              final validCat = _healthCategories.any((c) => c.$1 == rawCat)
-                  ? rawCat
-                  : 'ofa_clearance';
-
-              final targetH = _healthEntries.firstWhere(
-                (h) => !h.hasContent,
-                orElse: () {
-                  final added = _HealthEntryDraft(uid: _nextUid());
-                  _healthEntries.add(added);
-                  return added;
-                },
-              );
-              targetH.category = validCat;
-              _fillIfNotEmpty(targetH.titleCtrl, hTitle);
-              _fillIfNotEmpty(targetH.resultCtrl, hRes);
-              _fillIfNotEmpty(targetH.regNumCtrl, hReg.isNotEmpty ? hReg : (parsed['chic_number'] ?? parsed['dna_profile_number'] ?? ''));
-              _fillIfNotEmpty(targetH.dateCtrl, rawH['recorded_date'] ?? rawH['administered_date']);
-              _fillIfNotEmpty(targetH.expiresCtrl, rawH['expires_date'] ?? rawH['next_due_date']);
-              _fillIfNotEmpty(targetH.providerCtrl, rawH['provider_name'] ?? parsed['vendor_or_clinic']);
-              _fillIfNotEmpty(targetH.detailsCtrl, rawH['notes']);
-            }
-          }
-        }
-
-        final docNote = (parsed['notes'] ?? parsed['extracted_text'] ?? '').toString().trim();
-        if (docNote.isNotEmpty) {
-          _populateStringList(_noteCtrls, [docNote]);
-        }
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = 'Document auto-fill notice: ${e.toString().replaceFirst('Exception: ', '')}');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _parsingDoc = false);
-      }
+  String _inferMime(String ext) {
+    switch (ext.toLowerCase()) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'pdf':
+        return 'application/pdf';
+      default:
+        return 'image/jpeg';
     }
   }
 
-  Future<void> _pickCameraOrGallery(ImageSource source) async {
-    try {
-      final XFile? picked = await _imagePicker.pickImage(source: source, imageQuality: 85);
-      if (picked == null) return;
-      final bytes = await picked.readAsBytes();
-      final lower = picked.name.toLowerCase();
-      final mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
-      await _runDocumentExtraction(
-        fileName: picked.name,
-        mimeType: mime,
-        base64Data: base64Encode(bytes),
-      );
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load image: $e');
-    }
-  }
-
-  Future<void> _pickFileDocument() async {
+  Future<void> _pickAndScanFile() async {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'txt'],
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
       );
       if (files.isEmpty) return;
-      final file = files.first;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return;
 
-      final lower = file.name.toLowerCase();
-      String mime = 'application/octet-stream';
-      if (lower.endsWith('.pdf')) {
-        mime = 'application/pdf';
-      } else if (lower.endsWith('.png')) {
-        mime = 'image/png';
-      } else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
-        mime = 'image/jpeg';
-      } else if (lower.endsWith('.webp')) {
-        mime = 'image/webp';
-      } else if (lower.endsWith('.txt')) {
-        mime = 'text/plain';
+      final file = files.first;
+      final bytes = await readPlatformFileBytes(file);
+      if (bytes == null || bytes.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not read file bytes. Please try another photo or PDF.')),
+          );
+        }
+        return;
       }
 
-      await _runDocumentExtraction(
-        fileName: file.name,
-        mimeType: mime,
-        base64Data: base64Encode(bytes),
-      );
+      setState(() {
+        _extracting = true;
+        _scanFileName = file.name;
+        _scanWarning = null;
+        _sourceSystem = 'ocr_scan';
+        _sourceReference = file.name;
+      });
+
+      final ext = (file.extension ?? 'jpg').toLowerCase();
+      final mime = _inferMime(ext);
+      final b64 = base64Encode(bytes);
+
+      final parsed = await widget.api.postJson('/api/v1/ocr/scan', <String, dynamic>{
+        'image_base64': b64,
+        'mime_type': mime,
+        'file_name': file.name,
+        if (!_isNewDog && _selectedDogId != null) 'dog_id': _selectedDogId,
+      });
+
+      if (!mounted) return;
+      _applyParsedDocument(parsed);
+      setState(() => _extracting = false);
+      _goToStep(2);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not pick file: $e');
+      if (mounted) {
+        setState(() {
+          _extracting = false;
+          _scanWarning = 'Could not auto-read document: ${e.toString().replaceFirst('Exception: ', '')}';
+        });
+        _goToStep(2);
+      }
     }
   }
 
-  bool _matchesExistingDogName(String candidateName) {
-    final needle = candidateName.trim().toLowerCase();
-    if (needle.isEmpty) return false;
-    for (final d in widget.dogs) {
-      final call = d.callName.trim().toLowerCase();
-      final reg = d.registeredName.trim().toLowerCase();
-      if (call == needle || reg == needle) return true;
+  void _applyParsedDocument(JsonObj parsed) {
+    final warning = (parsed['warning'] ?? '').toString().trim();
+    if (warning.isNotEmpty) _scanWarning = warning;
+
+    // Protect existing dog names as source of truth
+    if (_isNewDog) {
+      _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint'], 'call_name');
+      _fillIfNotEmpty(_regNameCtrl, parsed['registered_name'], 'registered_name');
+    } else {
+      _applySelectedDogAsNameSourceOfTruth();
     }
-    return false;
+
+    _fillIfNotEmpty(_breedCtrl, parsed['breed'], 'breed');
+    _fillIfNotEmpty(_dobCtrl, parsed['date_of_birth'] ?? parsed['dob'], 'dob');
+
+    final sexRaw = (parsed['sex'] ?? '').toString().trim().toLowerCase();
+    if (sexRaw.startsWith('m')) {
+      _sex = 'Male';
+      _autoFilledFields.add('sex');
+    } else if (sexRaw.startsWith('f')) {
+      _sex = 'Female';
+      _autoFilledFields.add('sex');
+    }
+
+    final color = (parsed['color'] ?? parsed['coat_color'] ?? '').toString().trim();
+    if (color.isNotEmpty) {
+      _colorCtrls.first.text = color;
+      _autoFilledFields.add('color');
+    }
+
+    final regNum = (parsed['akc_number'] ?? parsed['registration_number'] ?? '').toString().trim();
+    if (regNum.isNotEmpty) {
+      _registryCtrls.first.text = regNum;
+      _autoFilledFields.add('registry');
+    }
+
+    final chip = (parsed['microchip_number'] ?? '').toString().trim();
+    if (chip.isNotEmpty) {
+      _microchipCtrls.first.text = chip;
+      _autoFilledFields.add('microchip');
+    }
+
+    final sire = (parsed['sire_name'] ?? '').toString().trim();
+    final dam = (parsed['dam_name'] ?? '').toString().trim();
+    final breeder = (parsed['breeder_name'] ?? '').toString().trim();
+    final owner = (parsed['owner_name'] ?? '').toString().trim();
+
+    if (sire.isNotEmpty || dam.isNotEmpty || breeder.isNotEmpty || owner.isNotEmpty) {
+      if (!_selectedCategories.contains('pedigree')) {
+        _detectedExtraCategories.add('pedigree');
+      }
+      _fillIfNotEmpty(_sireCtrl, sire, 'sire');
+      _fillIfNotEmpty(_damCtrl, dam, 'dam');
+      _fillIfNotEmpty(_breederCtrl, breeder, 'breeder');
+      _fillIfNotEmpty(_ownerCtrl, owner, 'owner');
+    }
+
+    final rawHealth = (parsed['health_records'] as List<dynamic>?) ?? const [];
+    if (rawHealth.isNotEmpty) {
+      if (!_selectedCategories.contains('health')) {
+        _detectedExtraCategories.add('health');
+      }
+      _healthItems.clear();
+      for (final item in rawHealth) {
+        if (item is Map) {
+          _healthItems.add(_HealthEntryDraft(
+            uid: _nextUid('h'),
+            category: (item['category'] ?? 'ofa_clearance').toString(),
+            title: (item['title'] ?? '').toString(),
+            result: (item['result_value'] ?? '').toString(),
+            regNum: (item['registry_number'] ?? '').toString(),
+            date: (item['recorded_date'] ?? item['administered_date'] ?? '').toString(),
+            expires: (item['expires_date'] ?? item['next_due_date'] ?? '').toString(),
+            provider: (item['provider_name'] ?? '').toString(),
+            details: (item['notes'] ?? '').toString(),
+          ));
+        }
+      }
+    }
+
+    final summaryNote = (parsed['extracted_text'] ?? '').toString().trim();
+    if (summaryNote.isNotEmpty && _noteCtrls.first.text.trim().isEmpty) {
+      _noteCtrls.first.text = summaryNote;
+    }
   }
 
-  Future<bool> _confirmCreateNewDogPrompt(String labelName) async {
-    final display = labelName.trim().isNotEmpty ? labelName.trim() : 'this dog';
-    final confirmed = await showDialog<bool>(
+  Future<void> _pickDob() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Dog Not Found on Current Roster'),
-        content: Text(
-          '"$display" was not found among your existing dogs. Would you like to create a new dog profile for this record?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Create New Dog'),
-          ),
-        ],
-      ),
+      initialDate: DateTime.tryParse(_dobCtrl.text.trim()) ?? DateTime(now.year - 2, now.month, now.day),
+      firstDate: DateTime(1995),
+      lastDate: now,
     );
-    return confirmed == true;
+    if (picked != null && mounted) {
+      final m = picked.month.toString().padLeft(2, '0');
+      final d = picked.day.toString().padLeft(2, '0');
+      setState(() {
+        _dobCtrl.text = '${picked.year}-$m-$d';
+        _autoFilledFields.add('dob');
+      });
+    }
   }
 
   Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
+    if (_isNewDog && _callNameCtrl.text.trim().isEmpty && _regNameCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter at least a Call Name or Registered Name for your new dog.')),
+      );
+      return;
+    }
 
+    setState(() => _saving = true);
     try {
-      final colors = _collectNonEmpty(_colorCtrls);
-      final registries = _collectNonEmpty(_registryCtrls);
-      final microchips = _collectNonEmpty(_microchipCtrls);
-      final breeders = _collectNonEmpty(_breederCtrls);
-      final owners = _collectNonEmpty(_ownerCtrls);
-      final heatNotes = _collectNonEmpty(_heatNoteCtrls);
-      final notesList = _collectNonEmpty(_noteCtrls);
+      final targetId = _isNewDog ? null : _selectedDogId;
+      final colors = _colorCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+      final regs = _registryCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+      final chips = _microchipCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+      final notes = _noteCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
 
-      final titleMaps = _titleEntries
-          .where((t) => t.hasContent)
-          .map((t) => t.toJson())
-          .toList();
-
-      final healthMaps = _healthEntries
-          .where((h) => h.hasContent)
-          .map((h) => h.toJson())
-          .toList();
-
-      Map<String, dynamic> payload = <String, dynamic>{
+      final payload = <String, dynamic>{
         'call_name': _callNameCtrl.text.trim(),
         'registered_name': _regNameCtrl.text.trim(),
         'breed': _breedCtrl.text.trim(),
-        'color': colors.join(', '),
-        'colors': colors,
+        'date_of_birth': _dobCtrl.text.trim(),
         'sex': _sex,
-        if (_dobCtrl.text.trim().isNotEmpty) 'date_of_birth': _dobCtrl.text.trim(),
-        'akc_number': registries.isNotEmpty ? registries.first : '',
-        'extra_registries': registries,
-        'microchip_number': microchips.join(', '),
-        'microchips': microchips,
+        'color': colors.join(', '),
+        'coat_colors': colors,
+        'akc_number': regs.isNotEmpty ? regs.first : '',
+        'registry_numbers': regs,
+        'microchip_number': chips.isNotEmpty ? chips.first : '',
+        'microchip_numbers': chips,
         'sire_name': _sireCtrl.text.trim(),
         'dam_name': _damCtrl.text.trim(),
-        'breeder_name': breeders.join(', '),
-        'breeders': breeders,
-        'owners': owners,
-        'title_entries': titleMaps,
-        'health_entries': healthMaps,
-        'heat_notes': heatNotes,
-        'progesterone_notes': heatNotes.join(' | '),
-        'notes_list': notesList,
-        'notes': notesList.join('\n'),
+        'breeder_name': _breederCtrl.text.trim(),
+        'owner_name': _ownerCtrl.text.trim(),
+        'title_entries': _titles.where((t) => t.hasContent).map((t) => t.toJson()).toList(),
+        'health_records': _healthItems.where((h) => h.hasContent).map((h) => h.toJson()).toList(),
+        'notes': notes.join('\n'),
         'source_system': _sourceSystem,
         'source_reference': _sourceReference,
         'imported_at': DateTime.now().toUtc().toIso8601String(),
       };
 
-      bool createNewDog = _isNewDog || widget.dogs.isEmpty;
-      String? effectiveDogId = _selectedDogId;
-
-      if (!createNewDog) {
-        final matchList = widget.dogs.where((d) => d.id == effectiveDogId).toList();
-        if (matchList.isEmpty) {
-          final candidate = (payload['call_name'] ?? payload['registered_name'] ?? '').toString().trim();
-          if (!_matchesExistingDogName(candidate)) {
-            final shouldCreate = await _confirmCreateNewDogPrompt(candidate);
-            if (!shouldCreate) return;
-            createNewDog = true;
-            effectiveDogId = null;
-          } else {
-            effectiveDogId = widget.dogs.first.id;
-          }
-        } else {
-          final targetDogObj = matchList.first;
-          effectiveDogId = targetDogObj.id;
-          payload['call_name'] = targetDogObj.callName.trim();
-          payload['registered_name'] = targetDogObj.registeredName.trim();
-
-          payload = await applyImportWithConflictCheck(
-            context: context,
-            dogName: targetDogObj.callName,
-            existingDog: targetDogObj.toJson(),
-            incomingFields: payload,
-            existingSource: 'Current Profile',
-            incomingSource: _sourceReference.isNotEmpty ? _sourceReference : 'Add New Data Entry',
-          );
-          payload['call_name'] = targetDogObj.callName.trim();
-          payload['registered_name'] = targetDogObj.registeredName.trim();
-          payload['health_entries'] = healthMaps;
-          payload['title_entries'] = titleMaps;
-        }
-      }
-
-      if (createNewDog && (payload['call_name'] ?? '').toString().trim().isEmpty) {
-        final reg = (payload['registered_name'] ?? '').toString().trim();
-        payload['call_name'] = reg.isNotEmpty ? reg.split(RegExp(r'\s+')).last : 'New Dog';
-      }
-
-      await widget.onSaveData(JsonObj.from(payload), createNewDog ? null : effectiveDogId);
+      await widget.onImportConfirmed(payload, targetId);
       if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-      }
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
-  Widget _buildRepeatableStringSection({
-    required String headerLabel,
-    required String fieldLabelPrefix,
-    required String hintText,
-    required List<TextEditingController> controllers,
-    required String addTooltip,
+  Widget _aiFilledPill(String fieldKey) {
+    if (!_autoFilledFields.contains(fieldKey)) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Text(
+        'AI Filled',
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF166534)),
+      ),
+    );
+  }
+
+  Widget _labeledField({
+    required String label,
+    required TextEditingController controller,
+    String? hint,
+    String? fieldKey,
     int maxLines = 1,
+    bool readOnly = false,
+    VoidCallback? onTap,
+    Widget? suffixIcon,
   }) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              headerLabel,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF334155)),
-            ),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              ),
-              onPressed: () => setState(() => controllers.add(TextEditingController())),
-              icon: const Icon(Icons.add_circle_outline, size: 16),
-              label: Text(addTooltip, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
-            ),
+            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+            if (fieldKey != null) _aiFilledPill(fieldKey),
           ],
         ),
-        const SizedBox(height: 4),
-        ...List.generate(controllers.length, (idx) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controllers[idx],
-                    maxLines: maxLines,
-                    decoration: InputDecoration(
-                      labelText: controllers.length > 1
-                          ? '$fieldLabelPrefix #${idx + 1}'
-                          : fieldLabelPrefix,
-                      hintText: hintText,
-                      border: const OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                if (controllers.length > 1) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Remove row',
-                    onPressed: () {
-                      setState(() {
-                        final removed = controllers.removeAt(idx);
-                        removed.dispose();
-                      });
-                    },
-                    icon: Icon(Icons.remove_circle_outline, size: 20, color: Colors.red.shade600),
-                  ),
-                ],
-              ],
-            ),
-          );
-        }),
+        const SizedBox(height: 5),
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          readOnly: readOnly,
+          onTap: onTap,
+          decoration: InputDecoration(
+            hintText: hint,
+            isDense: true,
+            suffixIcon: suffixIcon,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildTitleEntryCard(int idx, _TitleEntryDraft item) {
-    return Container(
-      key: ValueKey(item.uid),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
-      ),
+  Widget _buildStepperHeader() {
+    const titles = ['Step 1 of 3 — Who is this for?', 'Step 2 of 3 — Load data or type manually', 'Step 3 of 3 — Review & Confirm'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Title / Event #${idx + 1}',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
-              ),
-              if (_titleEntries.length > 1)
+              if (_step > 0)
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Remove Title / Event',
-                  onPressed: () {
-                    setState(() {
-                      final removed = _titleEntries.removeAt(idx);
-                      removed.dispose();
-                    });
-                  },
-                  icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade700),
+                  onPressed: () => _goToStep(_step - 1),
+                  icon: const Icon(Icons.arrow_back_rounded),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
               Expanded(
-                flex: 3,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('${item.uid}_sport_${item.sport}'),
-                  initialValue: item.sport,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Sport',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: _sportOptions
-                      .map((s) => DropdownMenuItem(value: s.$1, child: Text(s.$2, style: const TextStyle(fontSize: 13))))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => item.sport = v);
-                  },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _step == 2 ? 'Review & Confirm' : 'Update My Team',
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                    ),
+                    Text(
+                      titles[_step],
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: item.eventDateCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Date (YYYY-MM-DD)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: item.eventNameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Trial / Show / Host Club Name',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
           ),
           const SizedBox(height: 8),
           Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: item.classNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Class / Element / Title',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+            children: List.generate(3, (i) {
+              final active = i <= _step;
+              return Expanded(
+                child: Container(
+                  height: 4,
+                  margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
+                  decoration: BoxDecoration(
+                    color: active ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: item.judgeNameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Judge / Evaluator',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: item.pointsOrLegsCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Points / Legs / Score',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+              );
+            }),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHealthEntryCard(int idx, _HealthEntryDraft item) {
-    return Container(
-      key: ValueKey(item.uid),
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFCBD5E1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Clearance / Exam #${idx + 1}',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+  Widget _buildStep1() {
+    const categories = [
+      ('identification', 'Identification'),
+      ('titles', 'Titles & Results'),
+      ('health', 'Health & OFA'),
+      ('pedigree', 'Pedigree & Lineage'),
+      ('notes', 'Notes & Links'),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _targetCard(
+                selected: _isNewDog,
+                icon: Icons.pets_rounded,
+                title: 'Add a New Dog',
+                subtitle: 'Create a fresh profile',
+                onTap: () {
+                  setState(() {
+                    _isNewDog = true;
+                    _callNameCtrl.clear();
+                    _regNameCtrl.clear();
+                    _selectedCategories.add('identification');
+                  });
+                },
               ),
-              if (_healthEntries.length > 1)
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Remove Clearance / Exam',
-                  onPressed: () {
-                    setState(() {
-                      final removed = _healthEntries.removeAt(idx);
-                      removed.dispose();
-                    });
-                  },
-                  icon: Icon(Icons.delete_outline, size: 18, color: Colors.red.shade700),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('${item.uid}_cat_${item.category}'),
-                  initialValue: item.category,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Record Type',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: _healthCategories
-                      .map((c) => DropdownMenuItem(value: c.$1, child: Text(c.$2, style: const TextStyle(fontSize: 12.5))))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => item.category = v);
-                  },
-                ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _targetCard(
+                selected: !_isNewDog,
+                icon: Icons.edit_note_rounded,
+                title: 'Update Existing',
+                subtitle: 'Add info to your roster',
+                onTap: widget.dogs.isEmpty
+                    ? null
+                    : () {
+                        setState(() {
+                          _isNewDog = false;
+                          _selectedDogId ??= _dogId(widget.dogs.first);
+                          _applySelectedDogAsNameSourceOfTruth();
+                        });
+                      },
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: item.dateCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Date (YYYY-MM-DD)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
+        ),
+        if (!_isNewDog && widget.dogs.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Text('Select Dog', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
           const SizedBox(height: 8),
-          TextField(
-            controller: item.titleCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Clearance / Test / Vaccine Title (e.g. OFA Hips, CAER Eyes, Rabies)',
-              border: OutlineInputBorder(),
-              isDense: true,
+          ...widget.dogs.map((d) {
+            final id = _dogId(d);
+            final name = _dogCallName(d).isNotEmpty ? _dogCallName(d) : 'Dog';
+            final breed = _dogBreed(d);
+            final selected = id == _selectedDogId;
+            return InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                setState(() {
+                  _selectedDogId = id;
+                  _applySelectedDogAsNameSourceOfTruth();
+                });
+              },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: selected ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0), width: selected ? 1.8 : 1),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: const Color(0xFF1E3A8A).withValues(alpha: 0.12),
+                      child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A))),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                          if (breed.isNotEmpty) Text(breed, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    ),
+                    Icon(selected ? Icons.check_circle : Icons.circle_outlined, color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF94A3B8)),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+        const SizedBox(height: 18),
+        const Text('What are you adding? (Tap all that apply)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: categories.map((c) {
+            final selected = _selectedCategories.contains(c.$1);
+            return FilterChip(
+              label: Text(c.$2, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+              selected: selected,
+              onSelected: (v) {
+                setState(() {
+                  if (v) {
+                    _selectedCategories.add(c.$1);
+                  } else if (_selectedCategories.length > 1) {
+                    _selectedCategories.remove(c.$1);
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _targetCard({
+    required bool selected,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Opacity(
+        opacity: onTap == null ? 0.45 : 1,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0),
+              width: selected ? 2 : 1,
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
+          child: Column(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: item.resultCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Result / Grade (e.g. Excellent, Normal, Clear)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: item.regNumCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'OFA / DNA / Cert #',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
+              Icon(icon, size: 30, color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF475569)),
+              const SizedBox(height: 8),
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+              const SizedBox(height: 2),
+              Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B))),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  controller: item.providerCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Evaluator / Vet / Lab (e.g. OFA, Dr. Keller, Embark)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: item.expiresCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Expires / Due (Optional)',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStep2() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      children: [
+        _intakeOptionCard(
+          icon: Icons.camera_alt_rounded,
+          title: 'Scan Photo / Take Picture',
+          subtitle: 'AKC cert, OFA clearance, DNA report, or scorecard',
+          badge: 'AI Fill',
+          onTap: _extracting ? null : _pickAndScanFile,
+        ),
+        const SizedBox(height: 10),
+        _intakeOptionCard(
+          icon: Icons.upload_file_rounded,
+          title: 'Upload PDF or Saved File',
+          subtitle: 'Registration PDF, vet invoice, or screenshot',
+          badge: 'AI Fill',
+          onTap: _extracting ? null : _pickAndScanFile,
+        ),
+        if (widget.onOpenRegistryImport != null) ...[
+          const SizedBox(height: 10),
+          _intakeOptionCard(
+            icon: Icons.link_rounded,
+            title: 'Import from Registry or Web URL',
+            subtitle: 'AKC.org, OFA.org, K9-Data, UKC, Embark',
+            onTap: _extracting
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    widget.onOpenRegistryImport!();
+                  },
           ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: item.detailsCtrl,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Extracted Details / Age at Eval / Findings',
-              border: OutlineInputBorder(),
-              isDense: true,
+        ],
+        const SizedBox(height: 10),
+        _intakeOptionCard(
+          icon: Icons.keyboard_rounded,
+          title: 'Enter Manually',
+          subtitle: 'Go straight to the clean form fields',
+          onTap: _extracting ? null : () => _goToStep(2),
+        ),
+        if (_extracting) ...[
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Reading ${_scanFileName ?? 'document'}...',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF1E3A8A)),
+                ),
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+              ],
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _intakeOptionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    String? badge,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E3A8A).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: const Color(0xFF1E3A8A), size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                ],
+              ),
+            ),
+            if (badge != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(badge, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF166534))),
+              )
+            else
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStep3() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      children: [
+        if (_scanWarning != null) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Text(_scanWarning!, style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600)),
+          ),
+        ],
+        if (_detectedExtraCategories.isNotEmpty) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF1E3A8A)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Extra sections found in your document.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A))),
+                ),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _selectedCategories.addAll(_detectedExtraCategories);
+                      _detectedExtraCategories.clear();
+                    });
+                  },
+                  child: const Text('+ Add Section'),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        // Identification Card (Full-width fields so nothing truncates!)
+        _sectionCard(
+          title: 'Identification',
+          initiallyExpanded: _selectedCategories.contains('identification'),
+          children: [
+            _labeledField(label: 'Call Name', controller: _callNameCtrl, hint: 'e.g. Juno', fieldKey: 'call_name'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Registered Name', controller: _regNameCtrl, hint: 'Official AKC / UKC registered name', fieldKey: 'registered_name'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Breed', controller: _breedCtrl, hint: 'e.g. Golden Retriever', fieldKey: 'breed'),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _labeledField(
+                    label: 'DOB (YYYY-MM-DD)',
+                    controller: _dobCtrl,
+                    hint: 'YYYY-MM-DD',
+                    fieldKey: 'dob',
+                    readOnly: true,
+                    onTap: _pickDob,
+                    suffixIcon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Sex', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF334155))),
+                      const SizedBox(height: 5),
+                      DropdownButtonFormField<String>(
+                        initialValue: _sex,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'Female', child: Text('Female')),
+                          DropdownMenuItem(value: 'Male', child: Text('Male')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _sex = v);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Coat Color / Marking', controller: _colorCtrls.first, hint: 'e.g. Light Golden', fieldKey: 'color'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'AKC / Registry / DNA #', controller: _registryCtrls.first, hint: 'e.g. SS44549402', fieldKey: 'registry'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Microchip / Tattoo #', controller: _microchipCtrls.first, hint: '15-digit microchip #', fieldKey: 'microchip'),
+          ],
+        ),
+
+        // Pedigree & Lineage Card (Full-width!)
+        _sectionCard(
+          title: 'Pedigree & Lineage',
+          initiallyExpanded: _selectedCategories.contains('pedigree'),
+          children: [
+            _labeledField(label: 'Sire', controller: _sireCtrl, hint: 'Full registered name of sire', fieldKey: 'sire'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Dam', controller: _damCtrl, hint: 'Full registered name of dam', fieldKey: 'dam'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Breeder(s)', controller: _breederCtrl, hint: 'Breeder name(s)', fieldKey: 'breeder'),
+            const SizedBox(height: 10),
+            _labeledField(label: 'Owner(s)', controller: _ownerCtrl, hint: 'Owner name(s)', fieldKey: 'owner'),
+          ],
+        ),
+
+        // Titles Card
+        _sectionCard(
+          title: 'Titles & Event Results',
+          initiallyExpanded: _selectedCategories.contains('titles'),
+          children: [
+            ..._titles.map((t) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    children: [
+                      _labeledField(label: 'Event / Club Name', controller: t.eventNameCtrl, hint: 'e.g. Virginia Kennel Club'),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: _labeledField(label: 'Date', controller: t.eventDateCtrl, hint: 'YYYY-MM-DD')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _labeledField(label: 'Points / Legs', controller: t.pointsOrLegsCtrl, hint: 'e.g. 2 pts')),
+                        ],
+                      ),
+                    ],
+                  ),
+                )),
+          ],
+        ),
+
+        // Health Card
+        _sectionCard(
+          title: 'Health, Clearances & Exams',
+          initiallyExpanded: _selectedCategories.contains('health'),
+          children: [
+            ..._healthItems.map((h) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    children: [
+                      _labeledField(label: 'Test / Vaccine Name', controller: h.titleCtrl, hint: 'e.g. OFA Hips'),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: _labeledField(label: 'Result', controller: h.resultCtrl, hint: 'Good / Normal')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _labeledField(label: 'OFA / Cert #', controller: h.regNumCtrl, hint: 'Certificate #')),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _labeledField(label: 'Date / Notes', controller: h.detailsCtrl, hint: 'Evaluator, clinic, or findings'),
+                    ],
+                  ),
+                )),
+          ],
+        ),
+
+        // Notes Card
+        _sectionCard(
+          title: 'Notes & Source Links',
+          initiallyExpanded: _selectedCategories.contains('notes'),
+          children: [
+            _labeledField(label: 'Note or Source URL', controller: _noteCtrls.first, hint: 'Add context or link...', maxLines: 3),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionCard({
+    required String title,
+    required bool initiallyExpanded,
+    required List<Widget> children,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        title: Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+        children: children,
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    final targetLabel = _isNewDog
+        ? (_callNameCtrl.text.trim().isNotEmpty ? 'Add ${_callNameCtrl.text.trim()} to My Team' : 'Add Dog to My Team')
+        : 'Save Updates to ${_selectedDogObj != null ? _dogCallName(_selectedDogObj) : 'Dog'}';
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).viewInsets.bottom + 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: _step == 0
+            ? FilledButton.icon(
+                onPressed: () => _goToStep(1),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: const Text('Continue to Step 2', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              )
+            : _step == 1
+                ? OutlinedButton.icon(
+                    onPressed: _extracting ? null : () => _goToStep(2),
+                    icon: const Icon(Icons.keyboard_rounded),
+                    label: const Text('Skip to Manual Entry', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  )
+                : FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    label: Text(_saving ? 'Saving...' : targetLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          16,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 20,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Add New Data',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const Text(
-                'Select New or Current Dog, choose categories, load a document to auto-populate, or tap + on any multi-value section to add multiple entries at once.',
-                style: TextStyle(fontSize: 12, color: Colors.blueGrey),
-              ),
-              const SizedBox(height: 12),
-
-              const Text('1. Target Dog', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-              const SizedBox(height: 6),
-              if (widget.dogs.isNotEmpty && !_isNewDog)
-                DropdownButtonFormField<String>(
-                  key: ValueKey('target_dog_$_selectedDogId'),
-                  initialValue: _selectedDogId,
-                  decoration: const InputDecoration(
-                    labelText: 'Existing Dog',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: widget.dogs
-                      .map((d) => DropdownMenuItem<String>(
-                            value: d.id,
-                            child: Text('${d.callName} (${d.breed})'),
-                          ))
-                      .toList(),
-                  onChanged: (val) => setState(() { _selectedDogId = val; _applySelectedDogAsNameSourceOfTruth(); }),
-                ),
-              const SizedBox(height: 6),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() {
-                  _isNewDog = !_isNewDog;
-                  if (!_isNewDog && widget.dogs.isNotEmpty) {
-                    _selectedDogId ??= widget.dogs.first.id;
-                    _applySelectedDogAsNameSourceOfTruth();
-                  }
-                }),
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: _isNewDog,
-                      visualDensity: VisualDensity.compact,
-                      onChanged: (val) => setState(() {
-                        _isNewDog = val ?? false;
-                        if (!_isNewDog && widget.dogs.isNotEmpty) {
-                          _selectedDogId ??= widget.dogs.first.id;
-                          _applySelectedDogAsNameSourceOfTruth();
-                        }
-                      }),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'This is a new dog (check to create a new dog profile)',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              const Text('2. Select Information Categories', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: _categoryDefs.map((cat) {
-                  final active = _selectedCategories.contains(cat.$1);
-                  return FilterChip(
-                    label: Text(cat.$2, style: const TextStyle(fontSize: 12)),
-                    selected: active,
-                    onSelected: (sel) {
-                      setState(() {
-                        if (sel) {
-                          _selectedCategories.add(cat.$1);
-                        } else if (_selectedCategories.length > 1) {
-                          _selectedCategories.remove(cat.$1);
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '3. Load Document to Auto-Populate (Optional)',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _parsingDoc ? null : () => _pickCameraOrGallery(ImageSource.camera),
-                          icon: const Icon(Icons.camera_alt_outlined, size: 16),
-                          label: const Text('Camera', style: TextStyle(fontSize: 12)),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _parsingDoc ? null : () => _pickCameraOrGallery(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library_outlined, size: 16),
-                          label: const Text('Photo / Scan', style: TextStyle(fontSize: 12)),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _parsingDoc ? null : _pickFileDocument,
-                          icon: const Icon(Icons.upload_file_outlined, size: 16),
-                          label: const Text('PDF / File', style: TextStyle(fontSize: 12)),
-                        ),
-                        if (widget.onOpenRegistryImport != null)
-                          OutlinedButton.icon(
-                            onPressed: _parsingDoc
-                                ? null
-                                : () {
-                                    Navigator.pop(context);
-                                    widget.onOpenRegistryImport!();
-                                  },
-                            icon: const Icon(Icons.cloud_download_outlined, size: 16),
-                            label: const Text('Registry / Web URL', style: TextStyle(fontSize: 12)),
-                          ),
-                      ],
-                    ),
-                    if (_parsingDoc) ...[
-                      const SizedBox(height: 8),
-                      const LinearProgressIndicator(),
-                    ],
-                    if (_attachedFileName != null && !_parsingDoc) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Auto-populated from $_attachedFileName — review, edit, or tap + to add more rows below.',
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF059669)),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // === IDENTIFICATION ===
-              if (_selectedCategories.contains('identification')) ...[
-                const Text('Identification', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _callNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Call Name', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _regNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Registered Name', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _breedCtrl,
-                        decoration: const InputDecoration(labelText: 'Breed', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _dobCtrl,
-                        decoration: const InputDecoration(labelText: 'DOB (YYYY-MM-DD)', border: OutlineInputBorder(), isDense: true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 114,
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('add_data_sex_$_sex'),
-                        isExpanded: true,
-                        initialValue: _sex,
-                        decoration: const InputDecoration(labelText: 'Sex', border: OutlineInputBorder(), isDense: true),
-                        items: const [
-                          DropdownMenuItem(value: 'F', child: Text('Female')),
-                          DropdownMenuItem(value: 'M', child: Text('Male')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _sex = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Coat Colors / Markings',
-                  fieldLabelPrefix: 'Coat Color / Marking',
-                  hintText: 'e.g., Golden, Cream, Black Tri',
-                  controllers: _colorCtrls,
-                  addTooltip: 'Add Color',
-                ),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Registry & DNA Numbers (AKC, UKC, ASCA, DNA)',
-                  fieldLabelPrefix: 'Registry / DNA #',
-                  hintText: 'e.g., SR12345601 or UKC P987654',
-                  controllers: _registryCtrls,
-                  addTooltip: 'Add Registry #',
-                ),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Microchip / Tattoo Numbers',
-                  fieldLabelPrefix: 'Microchip / Tattoo #',
-                  hintText: 'e.g., 985112009876543',
-                  controllers: _microchipCtrls,
-                  addTooltip: 'Add Microchip #',
-                ),
-                const Divider(height: 18),
+    final height = MediaQuery.of(context).size.height * 0.92;
+    return Container(
+      height: height,
+      decoration: const BoxDecoration(
+        color: Color(0xFFF4F6FA),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        children: [
+          _buildStepperHeader(),
+          Expanded(
+            child: PageView(
+              controller: _pageCtrl,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _buildStep1(),
+                _buildStep2(),
+                _buildStep3(),
               ],
-
-              // === TITLES & RESULTS ===
-              if (_selectedCategories.contains('titles')) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Titles & Event Results', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: () => setState(() => _titleEntries.add(_TitleEntryDraft(uid: _nextUid()))),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add Title / Event', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...List.generate(
-                  _titleEntries.length,
-                  (idx) => _buildTitleEntryCard(idx, _titleEntries[idx]),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _titleEntries.add(_TitleEntryDraft(uid: _nextUid()))),
-                    icon: const Icon(Icons.add_circle_outline, size: 17),
-                    label: const Text('Add Another Title / Event'),
-                  ),
-                ),
-                const Divider(height: 18),
-              ],
-
-              // === HEALTH, CLEARANCES & HEAT ===
-              if (_selectedCategories.contains('health')) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text('Health, Clearances & Exams', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                    ),
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                      onPressed: () => setState(() => _healthEntries.add(_HealthEntryDraft(uid: _nextUid()))),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add Clearance / Exam', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ...List.generate(
-                  _healthEntries.length,
-                  (idx) => _buildHealthEntryCard(idx, _healthEntries[idx]),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => _healthEntries.add(_HealthEntryDraft(uid: _nextUid()))),
-                    icon: const Icon(Icons.add_circle_outline, size: 17),
-                    label: const Text('Add Another Clearance / Test / Exam'),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Heat Cycles, Progesterone & Whelping Readings',
-                  fieldLabelPrefix: 'Heat / Progesterone Reading',
-                  hintText: 'e.g., 2026-11-14 • Progesterone 5.4 ng/mL (Ovulation)',
-                  controllers: _heatNoteCtrls,
-                  addTooltip: 'Add Heat / Prog Entry',
-                ),
-                const Divider(height: 18),
-              ],
-
-              // === PEDIGREE & LINEAGE ===
-              if (_selectedCategories.contains('pedigree')) ...[
-                const Text('Pedigree & Lineage', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _sireCtrl,
-                  decoration: const InputDecoration(labelText: 'Sire', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _damCtrl,
-                  decoration: const InputDecoration(labelText: 'Dam', border: OutlineInputBorder(), isDense: true),
-                ),
-                const SizedBox(height: 10),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Breeders / Co-Breeders',
-                  fieldLabelPrefix: 'Breeder',
-                  hintText: 'Breeder or Co-Breeder full name',
-                  controllers: _breederCtrls,
-                  addTooltip: 'Add Co-Breeder',
-                ),
-                _buildRepeatableStringSection(
-                  headerLabel: 'Owners / Co-Owners',
-                  fieldLabelPrefix: 'Owner / Co-Owner',
-                  hintText: 'Registered owner or co-owner name',
-                  controllers: _ownerCtrls,
-                  addTooltip: 'Add Co-Owner',
-                ),
-                const Divider(height: 18),
-              ],
-
-              // === PROVENANCE & NOTES ===
-              _buildRepeatableStringSection(
-                headerLabel: 'Provenance Links & Notes',
-                fieldLabelPrefix: 'Note or Source URL',
-                hintText: 'OFA URL, K9-Data link, Embark link, or ringside/clinic note',
-                controllers: _noteCtrls,
-                addTooltip: 'Add Note / Link',
-                maxLines: 2,
-              ),
-
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(_error!, style: TextStyle(color: Colors.red.shade700, fontSize: 12, fontWeight: FontWeight.w600)),
-              ],
-              const SizedBox(height: 16),
-
-              K9TactileButton(
-                label: _saving ? 'Saving All Entries...' : 'Save Data to Profile',
-                icon: Icons.save_outlined,
-                variant: K9TactileVariant.primary,
-                borderColor: const Color(0xFFD97706),
-                borderWidth: 1.5,
-                expand: true,
-                loading: _saving,
-                onPressed: _saving ? null : _save,
-              ),
-            ],
+            ),
           ),
-        ),
+          _buildBottomBar(),
+        ],
       ),
     );
   }

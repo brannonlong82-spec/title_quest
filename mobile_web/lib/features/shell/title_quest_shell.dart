@@ -7,6 +7,7 @@ import '../../core/services/revenuecat_service.dart';
 import '../../core/utils/k9_haptics.dart';
 import '../../models/dog_profile.dart';
 import '../auth/auth_screen.dart';
+import '../auth/change_password_dialog.dart';
 import '../health/health_records_tab.dart';
 import '../health/heat_tracker_sheet.dart';
 import '../history/dog_change_history_sheet.dart';
@@ -330,6 +331,18 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
                 );
               }),
               const Divider(height: 24),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: const Icon(Icons.lock_reset_rounded, color: Color(0xFF1E3A8A)),
+                title: const Text('Change Password', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Update your account password', style: TextStyle(fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showChangePasswordDialog(context, api: _api);
+                },
+              ),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
@@ -605,10 +618,9 @@ class _TitleQuestShellState extends State<TitleQuestShell> {
       builder: (_) => AddNewDataSheet(
         api: _api,
         dogs: _dogs,
-        userKey: (_currentUser?['email'] ?? 'default-user').toString(),
         currentTier: _currentTier,
         onOpenRegistryImport: _openRegistryImporter,
-        onSaveData: (payload, targetDogId) async {
+        onImportConfirmed: (payload, targetDogId) async {
           final messenger = ScaffoldMessenger.of(context);
           String? savedDogId = targetDogId;
 

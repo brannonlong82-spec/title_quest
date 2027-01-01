@@ -1193,7 +1193,7 @@ class MyTeamView extends StatelessWidget {
                                         onPressed: onOpenSubscription,
                                       ),
                                       K9TactileButton(
-                                        label: 'Add New Data',
+                                        label: 'Update My Team',
                                         icon: Icons.add_circle_outline,
                                         variant: K9TactileVariant.primary,
                                         compact: true,
