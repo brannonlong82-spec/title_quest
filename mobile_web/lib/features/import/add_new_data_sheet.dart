@@ -288,14 +288,26 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
       );
-      if (files.isEmpty) return;
+      if (files.isEmpty) {
+        if (mounted) {
+          setState(() => _scanWarning = 'No file was selected.');
+        }
+        return;
+      }
 
       final file = files.first;
-      final bytes = await readPlatformFileBytes(file);
+      List<int>? bytes;
+      try {
+        bytes = await file.readAsBytes();
+      } catch (_) {}
+      if (bytes == null || bytes.isEmpty) {
+        bytes = await readPlatformFileBytes(file);
+      }
       if (bytes == null || bytes.isEmpty) {
         if (mounted) {
+          setState(() => _scanWarning = 'Could not read bytes from "${file.name}". Please try another photo or PDF.');
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not read file bytes. Please try another photo or PDF.')),
+            SnackBar(content: Text('Could not read bytes from "${file.name}".')),
           );
         }
         return;
