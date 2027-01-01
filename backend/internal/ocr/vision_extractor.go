@@ -265,7 +265,7 @@ CRITICAL ORIENTATION & HANDWRITING INSTRUCTIONS:
    - Read every individual category score (e.g. General Appearance: "9", Head: "8.5", Neck, Topline: "9", Body: "8.5", Forequarters: "9") into "score_breakdown".
    - If the bottom line says "Sub Total" (e.g. "44" on page 1 of a 2-page 100-point sheet), set "is_subtotal": true and format "score" clearly as "44 / 50 (Page 1 Subtotal; 100 Max)" so the user knows it is a page subtotal, not 44/100. If it is a final total, format e.g. "88 / 100" or the exact points/score.
 5. HANDWRITTEN COMMENTS & CIRCLED/UNDERLINED DESCRIPTORS:
-   - Transcribe ALL handwritten evaluator comments verbatim into "evaluator_comment" (for example, vertical writing between sections like: HAS 7WK OLD BABIES SO A BIT "SOFT" / OUT OF CONDITION).
+   - Summarize any handwritten evaluator comments in "evaluator_comment" (for example, vertical writing between sections like: HAS 7WK OLD BABIES SO A BIT "SOFT" / OUT OF CONDITION).
    - List every underlined or circled anatomical descriptor term in "circled_traits" (e.g. "Muzzle: Good breadth, depth, length", "Expression: Kindly", "Eyes: Dark", "Pigment: Very good", "Ears: Good, Well set", "Bite: Scissors", "Neck: Good", "Topline: Strong, Back: Level", "Croup: Correct", "Tailset: Good", "Tail: Good, Well Muscled", "Forechest: Good", "Chest: Correct", "Ribs: Good, Deep", "Loin: Strong, Short", "Scapula: Good, Well laid back", "Humerus: Good, Well angled", "Elbows: Correct", "Legs: Straight", "Pasterns: Good", "Feet: Good").
 6. DATES & FRACTIONS:
    - Convert handwritten dates like "1-22-16" -> "2016-01-22" and "2-21-13" -> "2013-02-21".
@@ -275,7 +275,7 @@ Do NOT invent values that are not on the image; use "" for genuinely absent stri
 Return ONLY a single valid JSON object matching this exact structure:
 {
   "document_kind": "dog_record | health_clearance | assessment_or_title | kennel_supply",
-  "extracted_text": "complete transcription of all printed headers + handwritten entries",
+  "extracted_text": "brief factual summary of the dog name, breed, registration number, dates, and recorded scores (do not copy printed form boilerplate verbatim)",
   "call_name": "",
   "call_name_hint": "",
   "registered_name": "",
