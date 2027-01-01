@@ -274,22 +274,52 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final presets = _presetsByCategory[_recordType] ?? const <String>[];
-            final width = MediaQuery.of(ctx).size.width;
-            final isWide = width >= 600;
+            final isOfa = _recordType == 'ofa_clearance';
+            final isDna = _recordType == 'dna_panel';
+            final isVaccine = _recordType == 'vaccine';
+            final isVetExam = _recordType == 'vet_exam';
+
+            final nameLabel = isVaccine
+                ? 'Vaccine / Titer Name *'
+                : isOfa
+                    ? 'Clearance / Exam Name *'
+                    : isDna
+                        ? 'DNA Test / Panel Name *'
+                        : 'Exam / License Name *';
+
+            final dateLabel = isVaccine
+                ? 'Date Given'
+                : isDna
+                    ? 'Report Date'
+                    : 'Exam Date';
+
+            final dueLabel = isVaccine
+                ? 'Next Due Date'
+                : isVetExam
+                    ? 'Next Due / Renewal'
+                    : 'Expires (Optional)';
+
+            final categories = const [
+              (key: 'ofa_clearance', label: 'OFA / CHIC', icon: Icons.verified_user_outlined),
+              (key: 'dna_panel', label: 'DNA', icon: Icons.biotech_outlined),
+              (key: 'vaccine', label: 'Vaccine', icon: Icons.vaccines_outlined),
+              (key: 'vet_exam', label: 'Vet Exam', icon: Icons.medical_information_outlined),
+            ];
 
             return Dialog(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
               ),
               insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Header row with clear close button
                       Row(
                         children: [
                           Container(
@@ -306,142 +336,127 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              'Add Health Record • ${_dogNameOf(dog)}',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Add Health Record',
+                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                                ),
+                                Text(
+                                  _dogNameOf(dog),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           IconButton(
+                            tooltip: 'Close',
                             icon: const Icon(Icons.close),
                             onPressed: () => Navigator.of(dialogCtx).pop(),
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      DropdownButtonFormField<String>(
-                        initialValue: _recordType,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Information Type',
-                          isDense: true,
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'ofa_clearance',
-                            child: Text('OFA & CHIC Health Clearance (Hips, Elbows, Heart, Eyes)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'dna_panel',
-                            child: Text('DNA & Genetic Test Panel'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'vaccine',
-                            child: Text('Vaccine / Rabies / Titer'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'vet_exam',
-                            child: Text('Veterinary Exam / County License'),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) {
-                            setDialogState(() => _recordType = v);
-                            setState(() => _recordType = v);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 10),
+
+                      // Tappable category pills
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
-                        children: presets
-                            .map((p) => ActionChip(
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    p,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                  onPressed: () {
-                                    setDialogState(() => _titleCtrl.text = p);
-                                  },
-                                ))
-                            .toList(),
+                        children: categories.map((cat) {
+                          final selected = _recordType == cat.key;
+                          return ChoiceChip(
+                            avatar: Icon(
+                              cat.icon,
+                              size: 16,
+                              color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF64748B),
+                            ),
+                            label: Text(
+                              cat.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                              ),
+                            ),
+                            selected: selected,
+                            onSelected: (_) {
+                              setDialogState(() {
+                                _recordType = cat.key;
+                              });
+                              setState(() {
+                                _recordType = cat.key;
+                              });
+                            },
+                          );
+                        }).toList(),
                       ),
                       const SizedBox(height: 12),
-                      if (isWide)
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: TextField(
-                                controller: _titleCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Test / Vaccine Name *',
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: _resultCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Result (e.g. Good / Normal)',
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: _certCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'OFA / Cert #',
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      else ...[
-                        TextField(
-                          controller: _titleCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Test / Vaccine Name *',
-                            isDense: true,
-                          ),
+
+                      // Quick preset chips
+                      if (presets.isNotEmpty) ...[
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: presets
+                              .map((p) => ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(
+                                      p,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                                    ),
+                                    onPressed: () {
+                                      setDialogState(() => _titleCtrl.text = p);
+                                    },
+                                  ))
+                              .toList(),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _resultCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Result',
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: _certCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'OFA / Cert #',
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        const SizedBox(height: 12),
                       ],
+
+                      // Primary name field
+                      TextField(
+                        controller: _titleCtrl,
+                        decoration: InputDecoration(
+                          labelText: nameLabel,
+                          isDense: true,
+                        ),
+                      ),
                       const SizedBox(height: 10),
+
+                      // Category-specific Result & Cert # fields (hidden for Vaccines)
+                      if (isOfa || isDna) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _resultCtrl,
+                                decoration: InputDecoration(
+                                  labelText: isDna ? 'Result (Clear / Carrier)' : 'Grade / Result',
+                                  hintText: isDna ? 'e.g. Clear' : 'e.g. Good / Normal',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _certCtrl,
+                                decoration: InputDecoration(
+                                  labelText: isDna ? 'Lab / Cert #' : 'OFA / Cert #',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // Dates row (hide Next Due for DNA panels)
                       Row(
                         children: [
                           Expanded(
@@ -452,43 +467,51 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                                 await _pickDateInto(_adminDateCtrl);
                                 setDialogState(() {});
                               },
-                              decoration: const InputDecoration(
-                                labelText: 'Exam / Report Date',
+                              decoration: InputDecoration(
+                                labelText: dateLabel,
                                 hintText: 'YYYY-MM-DD',
-                                suffixIcon: Icon(Icons.calendar_today, size: 16),
+                                suffixIcon: const Icon(Icons.calendar_today, size: 16),
                                 isDense: true,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _dueDateCtrl,
-                              readOnly: true,
-                              onTap: () async {
-                                await _pickDateInto(_dueDateCtrl, defaultOffsetDays: 365);
-                                setDialogState(() {});
-                              },
-                              decoration: const InputDecoration(
-                                labelText: 'Expires / Next Due',
-                                hintText: 'YYYY-MM-DD',
-                                suffixIcon: Icon(Icons.event, size: 16),
-                                isDense: true,
+                          if (!isDna) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _dueDateCtrl,
+                                readOnly: true,
+                                onTap: () async {
+                                  await _pickDateInto(_dueDateCtrl, defaultOffsetDays: 365);
+                                  setDialogState(() {});
+                                },
+                                decoration: InputDecoration(
+                                  labelText: dueLabel,
+                                  hintText: 'YYYY-MM-DD',
+                                  suffixIcon: const Icon(Icons.event, size: 16),
+                                  isDense: true,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 10),
+
+                      // Vet / Clinic / Notes
                       TextField(
                         controller: _notesCtrl,
                         maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Evaluator / Clinic / Notes (optional)',
+                        decoration: InputDecoration(
+                          labelText: isVaccine || isVetExam
+                              ? 'Vet / Clinic & Notes (optional)'
+                              : 'Evaluator / Clinic & Notes (optional)',
                           isDense: true,
                         ),
                       ),
                       const SizedBox(height: 18),
+
+                      // Clean bottom action bar
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
