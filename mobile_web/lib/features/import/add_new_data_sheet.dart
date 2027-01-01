@@ -325,12 +325,14 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       final mime = _inferMime(ext);
       final b64 = base64Encode(bytes);
 
-      final parsed = await widget.api.postJson('/ocr/scan', <String, dynamic>{
-        'image_base64': b64,
-        'mime_type': mime,
-        'file_name': file.name,
-        if (!_isNewDog && _selectedDogId != null) 'dog_id': _selectedDogId,
-      });
+      final res = await widget.api.submitOcrScan(
+        userKey: (!_isNewDog && _selectedDogId != null) ? _selectedDogId! : 'default-user',
+        tier: widget.currentTier,
+        rawText: '',
+        imageBase64: b64,
+        mimeType: mime,
+      );
+      final parsed = (res['parsed'] as Map<String, dynamic>?) ?? res;
 
       if (!mounted) return;
       _applyParsedDocument(parsed);
