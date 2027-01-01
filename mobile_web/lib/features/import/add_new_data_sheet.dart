@@ -325,7 +325,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       final mime = _inferMime(ext);
       final b64 = base64Encode(bytes);
 
-      final parsed = await widget.api.postJson('/api/v1/ocr/scan', <String, dynamic>{
+      final parsed = await widget.api.postJson('/ocr/scan', <String, dynamic>{
         'image_base64': b64,
         'mime_type': mime,
         'file_name': file.name,
