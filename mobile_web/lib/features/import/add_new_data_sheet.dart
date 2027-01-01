@@ -42,7 +42,6 @@ class _TitleEntryDraft {
       };
 
   void dispose() {
-    _etaTimer?.cancel();
     eventNameCtrl.dispose();
     eventDateCtrl.dispose();
     classNameCtrl.dispose();
@@ -97,7 +96,6 @@ class _HealthEntryDraft {
       };
 
   void dispose() {
-    _etaTimer?.cancel();
     titleCtrl.dispose();
     resultCtrl.dispose();
     regNumCtrl.dispose();
@@ -189,7 +187,6 @@ class _DogBatchDraft {
   }
 
   void dispose() {
-    _etaTimer?.cancel();
     callNameCtrl.dispose();
     regNameCtrl.dispose();
     breedCtrl.dispose();
