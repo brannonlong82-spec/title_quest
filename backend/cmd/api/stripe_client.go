@@ -415,6 +415,8 @@ type stripeEvent struct {
 
 // stripeInvoice handles both legacy (invoice.subscription) and Basil+ (invoice.parent.subscription_details.subscription).
 type stripeInvoice struct {
+	ID           string `json:"id"`
+	AmountPaid   int64  `json:"amount_paid"`
 	Subscription string `json:"subscription"`
 	Parent       *struct {
 		SubscriptionDetails *struct {
@@ -431,6 +433,26 @@ func (inv *stripeInvoice) subscriptionID() string {
 		return strings.TrimSpace(inv.Parent.SubscriptionDetails.Subscription)
 	}
 	return ""
+}
+
+type stripeBalanceTransaction struct {
+	ID string `json:"id"`
+}
+
+// stripeCreateCustomerBalanceTransaction applies a credit (negative amountCents) or debit to a Stripe customer balance.
+func stripeCreateCustomerBalanceTransaction(ctx context.Context, customerID string, amountCents int64, currency, description string) (string, error) {
+	form := url.Values{}
+	form.Set("amount", strconv.FormatInt(amountCents, 10))
+	form.Set("currency", strings.ToLower(strings.TrimSpace(currency)))
+	if strings.TrimSpace(description) != "" {
+		form.Set("description", strings.TrimSpace(description))
+	}
+	path := "/v1/customers/" + url.PathEscape(strings.TrimSpace(customerID)) + "/balance_transactions"
+	var txn stripeBalanceTransaction
+	if err := stripeRequest(ctx, http.MethodPost, path, form, &txn); err != nil {
+		return "", err
+	}
+	return txn.ID, nil
 }
 
 func verifyStripeWebhookSignature(payload []byte, sigHeader, secret string, tolerance time.Duration) error {

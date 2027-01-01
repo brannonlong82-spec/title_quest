@@ -655,8 +655,16 @@ func handleStripeWebhookEvent(ctx context.Context, repo *db.Repository, ev strip
 		if err != nil {
 			return err
 		}
-		_, err = applyStripeSubscription(ctx, repo, "", sub)
-		return err
+		updated, err := applyStripeSubscription(ctx, repo, "", sub)
+		if err != nil {
+			return err
+		}
+		if ev.Type == "invoice.paid" && inv.AmountPaid > 0 && updated.BillingCycle == "annual" {
+			if cErr := ApplyBreederReferralCredit(ctx, repo, updated.UserID, inv.ID); cErr != nil {
+				log.Printf("Warning: failed to apply breeder referral credit for buyer %s (invoice %s): %v", updated.UserID, inv.ID, cErr)
+			}
+		}
+		return nil
 
 	default:
 		return nil

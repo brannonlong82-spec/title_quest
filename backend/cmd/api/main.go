@@ -355,6 +355,7 @@ registerTrialRoutes(mux)
 	registerLogUpdateRoutes(mux, repo)
 	registerTierRoutes(mux, repo)
 	registerBillingRoutes(mux, repo)
+	registerPuppyGiftRoutes(mux, repo)
 
 	port := os.Getenv("PORT")
 if port == "" {
