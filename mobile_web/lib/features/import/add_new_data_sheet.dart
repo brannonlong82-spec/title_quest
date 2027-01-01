@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
 import 'file_bytes_reader.dart';
 
@@ -129,6 +130,7 @@ class AddNewDataSheet extends StatefulWidget {
 
 class _AddNewDataSheetState extends State<AddNewDataSheet> {
   final PageController _pageCtrl = PageController();
+  final ImagePicker _picker = ImagePicker();
   int _step = 0;
 
   // Step 1: Target & Categories
@@ -279,6 +281,63 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         return 'application/pdf';
       default:
         return 'image/jpeg';
+    }
+  }
+
+  Future<void> _captureFromCamera() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) {
+        if (mounted) {
+          setState(() => _scanWarning = 'Could not read photo bytes from camera.');
+        }
+        return;
+      }
+
+      final lower = picked.name.toLowerCase();
+      final mime = lower.endsWith('.png')
+          ? 'image/png'
+          : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      final fileName = picked.name.isNotEmpty ? picked.name : 'camera_scan.jpg';
+
+      setState(() {
+        _extracting = true;
+        _scanFileName = fileName;
+        _scanWarning = null;
+        _sourceSystem = 'ocr_camera';
+        _sourceReference = fileName;
+      });
+
+      final b64 = base64Encode(bytes);
+      final res = await widget.api.submitOcrScan(
+        userKey: (!_isNewDog && _selectedDogId != null) ? _selectedDogId! : 'default-user',
+        tier: widget.currentTier,
+        rawText: '',
+        imageBase64: b64,
+        mimeType: mime,
+      );
+      final parsed = (res['parsed'] as Map<String, dynamic>?) ?? res;
+
+      if (!mounted) return;
+      _applyParsedDocument(parsed);
+      setState(() => _extracting = false);
+      _goToStep(2);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _extracting = false;
+          _scanWarning = 'Camera scan failed: ${e.toString().replaceFirst('Exception: ', '')}';
+        });
+        _goToStep(2);
+      }
     }
   }
 
@@ -780,7 +839,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           title: 'Scan Photo / Take Picture',
           subtitle: 'AKC cert, OFA clearance, DNA report, or scorecard',
           badge: 'AI Fill',
-          onTap: _extracting ? null : _pickAndScanFile,
+          onTap: _extracting ? null : _captureFromCamera,
         ),
         const SizedBox(height: 10),
         _intakeOptionCard(
