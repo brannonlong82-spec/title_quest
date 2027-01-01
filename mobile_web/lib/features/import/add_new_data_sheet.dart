@@ -109,6 +109,7 @@ class _HealthEntryDraft {
 class _DogBatchDraft {
   final String uid;
   bool include = true;
+  bool isNonDog = false;
   bool isNewDog;
   String? targetDogId;
   String? matchReason;
@@ -483,6 +484,65 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     return '~${mins}m ${secs}s left';
   }
 
+  bool _looksLikeNonDog(JsonObj parsed, String fileName) {
+    final docType = (parsed['document_type'] ?? '').toString().toLowerCase();
+    if (docType.contains('invoice') ||
+        docType.contains('receipt') ||
+        docType.contains('shipping') ||
+        docType.contains('supply') ||
+        docType.contains('non_dog')) {
+      return true;
+    }
+    final hasIdentity =
+        (parsed['call_name'] ?? parsed['call_name_hint'] ?? '').toString().trim().isNotEmpty ||
+        (parsed['registered_name'] ?? '').toString().trim().isNotEmpty ||
+        (parsed['akc_number'] ?? parsed['registration_number'] ?? '').toString().trim().isNotEmpty ||
+        (parsed['microchip_number'] ?? '').toString().trim().isNotEmpty;
+    final hasHealth = ((parsed['health_records'] as List<dynamic>?) ?? const []).isNotEmpty;
+    final hasAssess = parsed['assessment'] is Map && (parsed['assessment'] as Map).isNotEmpty;
+    if (!hasIdentity && !hasHealth && !hasAssess) {
+      return true;
+    }
+    return false;
+  }
+
+  void _mergeDraftInto(_DogBatchDraft source, _DogBatchDraft target) {
+    if (source.uid == target.uid) return;
+    setState(() {
+      for (final f in source.sourceFiles) {
+        if (!target.sourceFiles.contains(f)) target.sourceFiles.add(f);
+      }
+      target.fillIfEmpty(target.callNameCtrl, source.callNameCtrl.text, 'call_name');
+      target.fillIfEmpty(target.regNameCtrl, source.regNameCtrl.text, 'registered_name');
+      target.fillIfEmpty(target.breedCtrl, source.breedCtrl.text, 'breed');
+      target.fillIfEmpty(target.dobCtrl, source.dobCtrl.text, 'dob');
+      target.fillIfEmpty(target.colorCtrl, source.colorCtrl.text, 'color');
+      target.fillIfEmpty(target.registryCtrl, source.registryCtrl.text, 'registry');
+      target.fillIfEmpty(target.microchipCtrl, source.microchipCtrl.text, 'microchip');
+      target.fillIfEmpty(target.sireCtrl, source.sireCtrl.text, 'sire');
+      target.fillIfEmpty(target.damCtrl, source.damCtrl.text, 'dam');
+      target.fillIfEmpty(target.breederCtrl, source.breederCtrl.text, 'breeder');
+      target.fillIfEmpty(target.ownerCtrl, source.ownerCtrl.text, 'owner');
+
+      target.titles.addAll(source.titles);
+      source.titles.clear();
+      target.healthItems.addAll(source.healthItems);
+      source.healthItems.clear();
+
+      final srcNote = source.noteCtrl.text.trim();
+      if (srcNote.isNotEmpty) {
+        target.noteCtrl.text = target.noteCtrl.text.trim().isEmpty
+            ? srcNote
+            : '${target.noteCtrl.text.trim()}\n---\n$srcNote';
+      }
+
+      target.include = true;
+      target.isNonDog = false;
+      _drafts.removeWhere((d) => d.uid == source.uid);
+    });
+    source.dispose();
+  }
+
   Future<void> _pickMultipleAndScan() async {
     try {
       final files = await FilePicker.pickFiles(
@@ -568,7 +628,18 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           final matchedId = rosterMatch != null ? _dogId(rosterMatch) : null;
           _DogBatchDraft? draft = _matchExistingDraft(parsed, matchedId);
 
-          if (draft == null) {
+          final nonDog = rosterMatch == null && _looksLikeNonDog(parsed, file.name);
+          if (nonDog) {
+            draft = _DogBatchDraft(
+              uid: _nextUid('dog'),
+              isNewDog: true,
+              targetDogId: null,
+              matchReason: 'Non-Dog Document',
+            )
+              ..isNonDog = true
+              ..include = false;
+            _drafts.add(draft);
+          } else if (draft == null) {
             draft = _DogBatchDraft(
               uid: _nextUid('dog'),
               isNewDog: rosterMatch == null,
@@ -947,11 +1018,17 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   }
 
   Widget _buildDogDraftCard(_DogBatchDraft draft) {
-    final badgeText = draft.isNewDog
-        ? 'New Dog'
-        : 'Update: ${_dogCallName(_findDogById(draft.targetDogId))}${draft.matchReason != null ? ' (${draft.matchReason})' : ''}';
-    final badgeColor = draft.isNewDog ? const Color(0xFF166534) : const Color(0xFF1E3A8A);
-    final badgeBg = draft.isNewDog ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF);
+    final badgeText = draft.isNonDog
+        ? 'Non-Dog / Skip'
+        : draft.isNewDog
+            ? 'New Dog'
+            : 'Update: ${_dogCallName(_findDogById(draft.targetDogId))}${draft.matchReason != null ? ' (${draft.matchReason})' : ''}';
+    final badgeColor = draft.isNonDog
+        ? const Color(0xFF92400E)
+        : (draft.isNewDog ? const Color(0xFF166534) : const Color(0xFF1E3A8A));
+    final badgeBg = draft.isNonDog
+        ? const Color(0xFFFFFBEB)
+        : (draft.isNewDog ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1084,6 +1161,31 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
             Text(
               'Files: ${draft.sourceFiles.join(', ')}',
               style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+            ),
+          ],
+          if (_drafts.length > 1) ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: null,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Merge this card into another dog',
+                prefixIcon: const Icon(Icons.merge_type_rounded, size: 18),
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              items: _drafts
+                  .where((other) => other.uid != draft.uid)
+                  .map((other) => DropdownMenuItem(
+                        value: other.uid,
+                        child: Text('Merge into: ${other.displayTitle}'),
+                      ))
+                  .toList(),
+              onChanged: (targetUid) {
+                if (targetUid == null) return;
+                final target = _drafts.firstWhere((o) => o.uid == targetUid);
+                _mergeDraftInto(draft, target);
+              },
             ),
           ],
           const SizedBox(height: 8),
