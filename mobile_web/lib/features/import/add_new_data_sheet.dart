@@ -292,12 +292,17 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         maxHeight: 1600,
         imageQuality: 85,
       );
-      if (picked == null) return;
+      if (picked == null) {
+        if (mounted) {
+          setState(() => _scanWarning = 'Camera was closed or no photo was returned.');
+        }
+        return;
+      }
 
       final bytes = await picked.readAsBytes();
       if (bytes.isEmpty) {
         if (mounted) {
-          setState(() => _scanWarning = 'Could not read photo bytes from camera.');
+          setState(() => _scanWarning = 'Camera returned an empty photo (0 bytes). Try using Upload PDF / File instead.');
         }
         return;
       }
@@ -870,6 +875,21 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           subtitle: 'Go straight to the clean form fields',
           onTap: _extracting ? null : () => _goToStep(2),
         ),
+                if (_scanWarning != null && !_extracting) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Text(
+              _scanWarning!,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
         if (_extracting) ...[
           const SizedBox(height: 18),
           Container(
