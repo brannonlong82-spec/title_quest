@@ -399,7 +399,7 @@ if err := json.Unmarshal(respBytes, &apiResp); err != nil {
 return ExtractedDocument{}, err
 }
 if len(apiResp.Candidates) == 0 || len(apiResp.Candidates[0].Content.Parts) == 0 {
-return ExtractedDocument{}, fmt.Errorf("empty response from gemini vision")
+return ExtractedDocument{}, fmt.Errorf("empty response from gemini vision (model=%s, body=%.300s)", model, string(respBytes))
 }
 
 rawJSON := strings.TrimSpace(apiResp.Candidates[0].Content.Parts[0].Text)
