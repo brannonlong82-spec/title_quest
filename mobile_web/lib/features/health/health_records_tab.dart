@@ -1399,6 +1399,20 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                 quickLook: _quickLook,
                 records: _records,
                 dogName: _dogNameOf(dog),
+                onAddCheckupTap: () {
+                  setState(() {
+                    _recordType = 'vet_exam';
+                    _titleCtrl.text = 'Annual Wellness Exam';
+                    _formExpanded = true;
+                  });
+                },
+                onAddVaccineTap: () {
+                  setState(() {
+                    _recordType = 'vaccine';
+                    _titleCtrl.text = 'Rabies (3-Year)';
+                    _formExpanded = true;
+                  });
+                },
                 onEditTap: () async {
                   final sex = _dogField(dog, 'sex', (x) => (x.sex ?? 'F').toString(), 'F');
                   final saved = await DogQuickLookSheet.show(

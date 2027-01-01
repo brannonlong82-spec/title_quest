@@ -6,6 +6,8 @@ class DogQuickLookCard extends StatelessWidget {
   final List<dynamic> records;
   final String dogName;
   final VoidCallback? onEditTap;
+  final VoidCallback? onAddCheckupTap;
+  final VoidCallback? onAddVaccineTap;
 
   const DogQuickLookCard({
     super.key,
@@ -14,6 +16,8 @@ class DogQuickLookCard extends StatelessWidget {
     required this.records,
     required this.dogName,
     this.onEditTap,
+    this.onAddCheckupTap,
+    this.onAddVaccineTap,
   });
 
   DateTime? _parseIsoDate(String raw) {
@@ -286,6 +290,7 @@ class DogQuickLookCard extends StatelessWidget {
                   checkup.status,
                   checkup.detail,
                   checkup.color,
+                  onTap: onAddCheckupTap,
                 ),
               ),
               const SizedBox(width: 8),
@@ -295,6 +300,7 @@ class DogQuickLookCard extends StatelessWidget {
                   vax.status,
                   vax.detail,
                   vax.color,
+                  onTap: onAddVaccineTap,
                 ),
               ),
             ],
@@ -439,8 +445,14 @@ class DogQuickLookCard extends StatelessWidget {
     );
   }
 
-  Widget _quickTile(String label, String value, String sub, Color accent) {
-    return Container(
+  Widget _quickTile(
+    String label,
+    String value,
+    String sub,
+    Color accent, {
+    VoidCallback? onTap,
+  }) {
+    final tile = Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -477,6 +489,12 @@ class DogQuickLookCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return tile;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: tile,
     );
   }
 }
