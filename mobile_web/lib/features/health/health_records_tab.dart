@@ -1,3 +1,4 @@
+import 'dog_quick_look_card.dart';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
