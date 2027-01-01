@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../core/api_client.dart';
 import 'file_bytes_reader.dart';
 
@@ -130,34 +129,38 @@ class AddNewDataSheet extends StatefulWidget {
 
 class _AddNewDataSheetState extends State<AddNewDataSheet> {
   final PageController _pageCtrl = PageController();
-  final ImagePicker _picker = ImagePicker();
   int _step = 0;
 
-  // Step 1: Target & Categories
+  // Target dog state (auto-suggested from unique identifiers on imported docs)
   bool _isNewDog = true;
   String? _selectedDogId;
-  final Set<String> _selectedCategories = {'identification'};
+  String? _matchBanner;
+  bool _suggestedMismatch = false;
+  String? _suggestedDogId;
 
-  // Step 2: Intake / OCR state
+  // Multi-file upload & OCR state
   bool _extracting = false;
   bool _saving = false;
-  String? _scanFileName;
-  String? _scanWarning;
+  int _processedCount = 0;
+  int _totalFiles = 0;
+  String _currentFileName = '';
+  final List<String> _uploadedFileNames = [];
+  final List<String> _warnings = [];
   final Set<String> _autoFilledFields = {};
-  final Set<String> _detectedExtraCategories = {};
+  final Set<String> _activeSections = {'identification'};
   String _sourceSystem = 'manual';
   String _sourceReference = '';
 
-  // Step 3: Form Controllers (Full-width friendly!)
+  // Form controllers (full-width on mobile so nothing clips)
   final _callNameCtrl = TextEditingController();
   final _regNameCtrl = TextEditingController();
   final _breedCtrl = TextEditingController();
   final _dobCtrl = TextEditingController();
   String _sex = 'Female';
 
-  final List<TextEditingController> _colorCtrls = [TextEditingController()];
-  final List<TextEditingController> _registryCtrls = [TextEditingController()];
-  final List<TextEditingController> _microchipCtrls = [TextEditingController()];
+  final _colorCtrl = TextEditingController();
+  final _registryCtrl = TextEditingController();
+  final _microchipCtrl = TextEditingController();
 
   final _sireCtrl = TextEditingController();
   final _damCtrl = TextEditingController();
@@ -166,7 +169,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
   final List<_TitleEntryDraft> _titles = [];
   final List<_HealthEntryDraft> _healthItems = [];
-  final List<TextEditingController> _noteCtrls = [TextEditingController()];
+  final _noteCtrl = TextEditingController();
 
   int _uidSeq = 1;
   String _nextUid(String prefix) => '${prefix}_${_uidSeq++}';
@@ -178,11 +181,12 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       _isNewDog = false;
       _selectedDogId = widget.initialDogId;
       _applySelectedDogAsNameSourceOfTruth();
-    } else if (widget.dogs.isEmpty) {
-      _isNewDog = true;
+    } else if (widget.dogs.isNotEmpty) {
+      _isNewDog = false;
+      _selectedDogId = _dogId(widget.dogs.first);
+      _applySelectedDogAsNameSourceOfTruth();
     } else {
       _isNewDog = true;
-      _selectedDogId = _dogId(widget.dogs.first);
     }
     _titles.add(_TitleEntryDraft(uid: _nextUid('t')));
     _healthItems.add(_HealthEntryDraft(uid: _nextUid('h')));
@@ -195,30 +199,24 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     _regNameCtrl.dispose();
     _breedCtrl.dispose();
     _dobCtrl.dispose();
+    _colorCtrl.dispose();
+    _registryCtrl.dispose();
+    _microchipCtrl.dispose();
     _sireCtrl.dispose();
     _damCtrl.dispose();
     _breederCtrl.dispose();
     _ownerCtrl.dispose();
-    for (final c in _colorCtrls) {
-      c.dispose();
-    }
-    for (final c in _registryCtrls) {
-      c.dispose();
-    }
-    for (final c in _microchipCtrls) {
-      c.dispose();
-    }
+    _noteCtrl.dispose();
     for (final t in _titles) {
       t.dispose();
     }
     for (final h in _healthItems) {
       h.dispose();
     }
-    for (final c in _noteCtrls) {
-      c.dispose();
-    }
     super.dispose();
   }
+
+  String _normId(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   String _dogStr(dynamic d, String key, String Function(dynamic) getter) {
     if (d == null) return '';
@@ -234,6 +232,10 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   String _dogCallName(dynamic d) => _dogStr(d, 'call_name', (x) => (x.callName ?? '').toString());
   String _dogRegName(dynamic d) => _dogStr(d, 'registered_name', (x) => (x.registeredName ?? '').toString());
   String _dogBreed(dynamic d) => _dogStr(d, 'breed', (x) => (x.breed ?? '').toString());
+  String _dogAkc(dynamic d) => _dogStr(d, 'akc_number', (x) => (x.akcNumber ?? '').toString());
+  String _dogChip(dynamic d) => _dogStr(d, 'microchip_number', (x) => (x.microchipNumber ?? '').toString());
+  String _dogDob(dynamic d) => _dogStr(d, 'date_of_birth', (x) => (x.dateOfBirth ?? '').toString());
+  String _dogSex(dynamic d) => _dogStr(d, 'sex', (x) => (x.sex ?? '').toString());
 
   dynamic get _selectedDogObj {
     if (_isNewDog || widget.dogs.isEmpty) return null;
@@ -263,14 +265,6 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     );
   }
 
-  void _fillIfNotEmpty(TextEditingController ctrl, dynamic val, String fieldKey) {
-    final s = (val ?? '').toString().trim();
-    if (s.isNotEmpty) {
-      ctrl.text = s;
-      _autoFilledFields.add(fieldKey);
-    }
-  }
-
   String _inferMime(String ext) {
     switch (ext.toLowerCase()) {
       case 'png':
@@ -284,149 +278,174 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     }
   }
 
-  Future<void> _captureFromCamera() async {
-    try {
-      final XFile? picked = await _picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 75,
-      );
-      if (picked == null) {
-        if (mounted) {
-          setState(() => _scanWarning = 'Camera was closed or no photo was returned.');
-        }
-        return;
-      }
-
-      final bytes = await picked.readAsBytes();
-      if (bytes.isEmpty) {
-        if (mounted) {
-          setState(() => _scanWarning = 'Camera returned an empty photo (0 bytes). Try using Upload PDF / File instead.');
-        }
-        return;
-      }
-
-      final lower = picked.name.toLowerCase();
-      final mime = lower.endsWith('.png')
-          ? 'image/png'
-          : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
-      final fileName = picked.name.isNotEmpty ? picked.name : 'camera_scan.jpg';
-
-      setState(() {
-        _extracting = true;
-        _scanFileName = fileName;
-        _scanWarning = null;
-        _sourceSystem = 'ocr_camera';
-        _sourceReference = fileName;
-      });
-
-      final b64 = base64Encode(bytes);
-      final res = await widget.api.submitOcrScan(
-        userKey: (!_isNewDog && _selectedDogId != null) ? _selectedDogId! : 'default-user',
-        tier: widget.currentTier,
-        rawText: '',
-        imageBase64: b64,
-        mimeType: mime,
-      );
-      final parsed = (res['parsed'] as Map<String, dynamic>?) ?? res;
-
-      if (!mounted) return;
-      _applyParsedDocument(parsed);
-      setState(() => _extracting = false);
-      _goToStep(2);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _extracting = false;
-          _scanWarning = 'Camera scan failed: ${e.toString().replaceFirst('Exception: ', '')}';
-        });
-        _goToStep(2);
-      }
+  void _fillIfEmpty(TextEditingController ctrl, dynamic val, String fieldKey, {bool force = false}) {
+    final s = (val ?? '').toString().trim();
+    if (s.isNotEmpty && (force || ctrl.text.trim().isEmpty)) {
+      ctrl.text = s;
+      _autoFilledFields.add(fieldKey);
     }
   }
 
-  Future<void> _pickAndScanFile() async {
+  /// Compares unique identifiers from the parsed document against existing roster dogs.
+  void _checkRosterMatch(JsonObj parsed) {
+    if (widget.dogs.isEmpty) {
+      _isNewDog = true;
+      _matchBanner = 'No existing dogs on roster — this will create a new dog profile.';
+      return;
+    }
+
+    final docChip = _normId((parsed['microchip_number'] ?? '').toString());
+    final docAkc = _normId((parsed['akc_number'] ?? parsed['registration_number'] ?? '').toString());
+    final docReg = _normId((parsed['registered_name'] ?? '').toString());
+    final docDob = (parsed['date_of_birth'] ?? parsed['dob'] ?? '').toString().trim();
+    final docSex = (parsed['sex'] ?? '').toString().trim().toLowerCase();
+    final docSexChar = docSex.isNotEmpty ? docSex[0] : '';
+
+    dynamic matchedDog;
+    String matchReason = '';
+
+    for (final d in widget.dogs) {
+      final dChip = _normId(_dogChip(d));
+      if (docChip.length >= 6 && dChip.isNotEmpty && dChip == docChip) {
+        matchedDog = d;
+        matchReason = 'Microchip #';
+        break;
+      }
+      final dAkc = _normId(_dogAkc(d));
+      if (docAkc.length >= 5 && dAkc.isNotEmpty && dAkc == docAkc) {
+        matchedDog = d;
+        matchReason = 'AKC / Registry #';
+        break;
+      }
+      final dReg = _normId(_dogRegName(d));
+      if (docReg.length >= 6 && dReg.isNotEmpty && dReg == docReg) {
+        matchedDog = d;
+        matchReason = 'Registered Name';
+        break;
+      }
+    }
+
+    if (matchedDog == null && docDob.length >= 8 && docSexChar.isNotEmpty) {
+      for (final d in widget.dogs) {
+        final dDob = _dogDob(d);
+        final dSex = _dogSex(d).toLowerCase();
+        final dSexChar = dSex.isNotEmpty ? dSex[0] : '';
+        if (dDob.startsWith(docDob) && dSexChar == docSexChar) {
+          matchedDog = d;
+          matchReason = 'DOB & Sex';
+          break;
+        }
+      }
+    }
+
+    if (matchedDog != null) {
+      final mId = _dogId(matchedDog);
+      final mName = _dogCallName(matchedDog).isNotEmpty ? _dogCallName(matchedDog) : _dogRegName(matchedDog);
+      if (!_isNewDog && _selectedDogId == mId) {
+        _suggestedMismatch = false;
+        _suggestedDogId = null;
+        _matchBanner = 'Matched $mName by $matchReason.';
+      } else {
+        _suggestedMismatch = true;
+        _suggestedDogId = mId;
+        _matchBanner = 'This document matches existing dog "$mName" ($matchReason). Switch target?';
+      }
+    } else if (!_isNewDog && (docAkc.isNotEmpty || docChip.isNotEmpty || docReg.isNotEmpty)) {
+      _suggestedMismatch = false;
+      _suggestedDogId = null;
+      _matchBanner = 'Identifiers in this document do not match the selected dog — double-check if this is a New Dog.';
+    }
+  }
+
+  Future<void> _pickMultipleAndScan() async {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
+        allowMultiple: true,
       );
-      if (files.isEmpty) {
-        if (mounted) {
-          setState(() => _scanWarning = 'No file was selected.');
-        }
-        return;
-      }
-
-      final file = files.first;
-      List<int>? bytes;
-      try {
-        bytes = await file.readAsBytes();
-      } catch (_) {}
-      if (bytes == null || bytes.isEmpty) {
-        bytes = await readPlatformFileBytes(file);
-      }
-      if (bytes == null || bytes.isEmpty) {
-        if (mounted) {
-          setState(() => _scanWarning = 'Could not read bytes from "${file.name}". Please try another photo or PDF.');
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not read bytes from "${file.name}".')),
-          );
-        }
-        return;
-      }
+      if (files.isEmpty) return;
 
       setState(() {
         _extracting = true;
-        _scanFileName = file.name;
-        _scanWarning = null;
-        _sourceSystem = 'ocr_scan';
-        _sourceReference = file.name;
+        _processedCount = 0;
+        _totalFiles = files.length;
+        _warnings.clear();
+        _uploadedFileNames.clear();
+        _sourceSystem = 'ocr_file_import';
       });
 
-      final ext = (file.extension ?? 'jpg').toLowerCase();
-      final mime = _inferMime(ext);
-      final b64 = base64Encode(bytes);
+      for (final file in files) {
+        if (!mounted) return;
+        setState(() => _currentFileName = file.name);
+        _uploadedFileNames.add(file.name);
 
-      final res = await widget.api.submitOcrScan(
-        userKey: (!_isNewDog && _selectedDogId != null) ? _selectedDogId! : 'default-user',
-        tier: widget.currentTier,
-        rawText: '',
-        imageBase64: b64,
-        mimeType: mime,
-      );
-      final parsed = (res['parsed'] as Map<String, dynamic>?) ?? res;
+        List<int>? bytes;
+        try {
+          bytes = await file.readAsBytes();
+        } catch (_) {}
+        if (bytes == null || bytes.isEmpty) {
+          bytes = await readPlatformFileBytes(file);
+        }
+        if (bytes == null || bytes.isEmpty) {
+          _warnings.add('Could not read bytes from "${file.name}".');
+          setState(() => _processedCount++);
+          continue;
+        }
 
+        final ext = (file.extension ?? 'jpg').toLowerCase();
+        final mime = _inferMime(ext);
+        final b64 = base64Encode(bytes);
+
+        try {
+          final res = await widget.api.submitOcrScan(
+            userKey: (!_isNewDog && _selectedDogId != null) ? _selectedDogId! : 'default-user',
+            tier: widget.currentTier,
+            rawText: '',
+            imageBase64: b64,
+            mimeType: mime,
+          );
+          final parsed = (res['parsed'] as Map<String, dynamic>?) ?? res;
+          _applyParsedDocument(parsed);
+        } catch (e) {
+          _warnings.add('${file.name}: ${e.toString().replaceFirst('Exception: ', '')}');
+        }
+
+        if (mounted) {
+          setState(() => _processedCount++);
+        }
+      }
+
+      _sourceReference = _uploadedFileNames.join(', ');
       if (!mounted) return;
-      _applyParsedDocument(parsed);
       setState(() => _extracting = false);
       _goToStep(2);
     } catch (e) {
       if (mounted) {
         setState(() {
           _extracting = false;
-          _scanWarning = 'Could not auto-read document: ${e.toString().replaceFirst('Exception: ', '')}';
+          _warnings.add('Could not open files: ${e.toString().replaceFirst('Exception: ', '')}');
         });
-        _goToStep(2);
       }
     }
   }
 
   void _applyParsedDocument(JsonObj parsed) {
     final warning = (parsed['warning'] ?? '').toString().trim();
-    if (warning.isNotEmpty) _scanWarning = warning;
+    if (warning.isNotEmpty) _warnings.add(warning);
 
-    // Protect existing dog names as source of truth
+    _checkRosterMatch(parsed);
+
+    // Protect existing dog names as source of truth if user picked an existing dog
     if (_isNewDog) {
-      _fillIfNotEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint'], 'call_name');
-      _fillIfNotEmpty(_regNameCtrl, parsed['registered_name'], 'registered_name');
+      _fillIfEmpty(_callNameCtrl, parsed['call_name'] ?? parsed['call_name_hint'], 'call_name');
+      _fillIfEmpty(_regNameCtrl, parsed['registered_name'], 'registered_name');
     } else {
       _applySelectedDogAsNameSourceOfTruth();
     }
 
-    _fillIfNotEmpty(_breedCtrl, parsed['breed'], 'breed');
-    _fillIfNotEmpty(_dobCtrl, parsed['date_of_birth'] ?? parsed['dob'], 'dob');
+    _fillIfEmpty(_breedCtrl, parsed['breed'], 'breed');
+    _fillIfEmpty(_dobCtrl, parsed['date_of_birth'] ?? parsed['dob'], 'dob');
 
     final sexRaw = (parsed['sex'] ?? '').toString().trim().toLowerCase();
     if (sexRaw.startsWith('m')) {
@@ -437,45 +456,28 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       _autoFilledFields.add('sex');
     }
 
-    final color = (parsed['color'] ?? parsed['coat_color'] ?? '').toString().trim();
-    if (color.isNotEmpty) {
-      _colorCtrls.first.text = color;
-      _autoFilledFields.add('color');
-    }
-
-    final regNum = (parsed['akc_number'] ?? parsed['registration_number'] ?? '').toString().trim();
-    if (regNum.isNotEmpty) {
-      _registryCtrls.first.text = regNum;
-      _autoFilledFields.add('registry');
-    }
-
-    final chip = (parsed['microchip_number'] ?? '').toString().trim();
-    if (chip.isNotEmpty) {
-      _microchipCtrls.first.text = chip;
-      _autoFilledFields.add('microchip');
-    }
+    _fillIfEmpty(_colorCtrl, parsed['color'] ?? parsed['coat_color'], 'color');
+    _fillIfEmpty(_registryCtrl, parsed['akc_number'] ?? parsed['registration_number'], 'registry');
+    _fillIfEmpty(_microchipCtrl, parsed['microchip_number'], 'microchip');
 
     final sire = (parsed['sire_name'] ?? '').toString().trim();
     final dam = (parsed['dam_name'] ?? '').toString().trim();
     final breeder = (parsed['breeder_name'] ?? '').toString().trim();
     final owner = (parsed['owner_name'] ?? '').toString().trim();
-
     if (sire.isNotEmpty || dam.isNotEmpty || breeder.isNotEmpty || owner.isNotEmpty) {
-      if (!_selectedCategories.contains('pedigree')) {
-        _detectedExtraCategories.add('pedigree');
-      }
-      _fillIfNotEmpty(_sireCtrl, sire, 'sire');
-      _fillIfNotEmpty(_damCtrl, dam, 'dam');
-      _fillIfNotEmpty(_breederCtrl, breeder, 'breeder');
-      _fillIfNotEmpty(_ownerCtrl, owner, 'owner');
+      _activeSections.add('pedigree');
+      _fillIfEmpty(_sireCtrl, sire, 'sire');
+      _fillIfEmpty(_damCtrl, dam, 'dam');
+      _fillIfEmpty(_breederCtrl, breeder, 'breeder');
+      _fillIfEmpty(_ownerCtrl, owner, 'owner');
     }
 
     final rawHealth = (parsed['health_records'] as List<dynamic>?) ?? const [];
     if (rawHealth.isNotEmpty) {
-      if (!_selectedCategories.contains('health')) {
-        _detectedExtraCategories.add('health');
+      _activeSections.add('health');
+      if (_healthItems.length == 1 && !_healthItems.first.hasContent) {
+        _healthItems.clear();
       }
-      _healthItems.clear();
       for (final item in rawHealth) {
         if (item is Map) {
           _healthItems.add(_HealthEntryDraft(
@@ -493,9 +495,33 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       }
     }
 
+    final rawAssessment = parsed['assessment'];
+    if (rawAssessment is Map && rawAssessment.isNotEmpty) {
+      _activeSections.add('titles');
+      final eventName = (rawAssessment['event_name'] ?? '').toString().trim();
+      final classOrTitle = (rawAssessment['class_name'] ?? rawAssessment['title_code'] ?? '').toString().trim();
+      final score = (rawAssessment['score'] ?? '').toString().trim();
+      if (eventName.isNotEmpty || classOrTitle.isNotEmpty || score.isNotEmpty) {
+        if (_titles.length == 1 && !_titles.first.hasContent) {
+          _titles.clear();
+        }
+        _titles.add(_TitleEntryDraft(
+          uid: _nextUid('t'),
+          eventName: eventName,
+          eventDate: (rawAssessment['event_date'] ?? '').toString().trim(),
+          className: classOrTitle,
+          judgeName: (rawAssessment['evaluator_name'] ?? '').toString().trim(),
+          pointsOrLegs: score,
+        ));
+      }
+    }
+
     final summaryNote = (parsed['extracted_text'] ?? '').toString().trim();
-    if (summaryNote.isNotEmpty && _noteCtrls.first.text.trim().isEmpty) {
-      _noteCtrls.first.text = summaryNote;
+    if (summaryNote.isNotEmpty) {
+      _activeSections.add('notes');
+      _noteCtrl.text = _noteCtrl.text.trim().isEmpty
+          ? summaryNote
+          : '${_noteCtrl.text.trim()}\n---\n$summaryNote';
     }
   }
 
@@ -528,10 +554,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     setState(() => _saving = true);
     try {
       final targetId = _isNewDog ? null : _selectedDogId;
-      final colors = _colorCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
-      final regs = _registryCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
-      final chips = _microchipCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
-      final notes = _noteCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+      final colors = _colorCtrl.text.trim().isNotEmpty ? [_colorCtrl.text.trim()] : <String>[];
+      final regs = _registryCtrl.text.trim().isNotEmpty ? [_registryCtrl.text.trim()] : <String>[];
+      final chips = _microchipCtrl.text.trim().isNotEmpty ? [_microchipCtrl.text.trim()] : <String>[];
 
       final payload = <String, dynamic>{
         'call_name': _callNameCtrl.text.trim(),
@@ -539,11 +564,11 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         'breed': _breedCtrl.text.trim(),
         'date_of_birth': _dobCtrl.text.trim(),
         'sex': _sex,
-        'color': colors.join(', '),
+        'color': _colorCtrl.text.trim(),
         'coat_colors': colors,
-        'akc_number': regs.isNotEmpty ? regs.first : '',
+        'akc_number': _registryCtrl.text.trim(),
         'registry_numbers': regs,
-        'microchip_number': chips.isNotEmpty ? chips.first : '',
+        'microchip_number': _microchipCtrl.text.trim(),
         'microchip_numbers': chips,
         'sire_name': _sireCtrl.text.trim(),
         'dam_name': _damCtrl.text.trim(),
@@ -551,7 +576,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         'owner_name': _ownerCtrl.text.trim(),
         'title_entries': _titles.where((t) => t.hasContent).map((t) => t.toJson()).toList(),
         'health_records': _healthItems.where((h) => h.hasContent).map((h) => h.toJson()).toList(),
-        'notes': notes.join('\n'),
+        'notes': _noteCtrl.text.trim(),
         'source_system': _sourceSystem,
         'source_reference': _sourceReference,
         'imported_at': DateTime.now().toUtc().toIso8601String(),
@@ -617,7 +642,11 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   }
 
   Widget _buildStepperHeader() {
-    const titles = ['Step 1 of 3 — Who is this for?', 'Step 2 of 3 — Load data or type manually', 'Step 3 of 3 — Review & Confirm'];
+    const titles = [
+      'Step 1 of 3 — Which dog is this for?',
+      'Step 2 of 3 — Upload files or enter manually',
+      'Step 3 of 3 — Review & Confirm',
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
       child: Column(
@@ -674,14 +703,6 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   }
 
   Widget _buildStep1() {
-    const categories = [
-      ('identification', 'Identification'),
-      ('titles', 'Titles & Results'),
-      ('health', 'Health & OFA'),
-      ('pedigree', 'Pedigree & Lineage'),
-      ('notes', 'Notes & Links'),
-    ];
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       children: [
@@ -698,7 +719,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     _isNewDog = true;
                     _callNameCtrl.clear();
                     _regNameCtrl.clear();
-                    _selectedCategories.add('identification');
+                    _matchBanner = null;
                   });
                 },
               ),
@@ -709,7 +730,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 selected: !_isNewDog,
                 icon: Icons.edit_note_rounded,
                 title: 'Update Existing',
-                subtitle: 'Add info to your roster',
+                subtitle: 'Add to your roster',
                 onTap: widget.dogs.isEmpty
                     ? null
                     : () {
@@ -746,14 +767,20 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                 decoration: BoxDecoration(
                   color: selected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: selected ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0), width: selected ? 1.8 : 1),
+                  border: Border.all(
+                    color: selected ? const Color(0xFF1E3A8A) : const Color(0xFFE2E8F0),
+                    width: selected ? 1.8 : 1,
+                  ),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
                       radius: 16,
                       backgroundColor: const Color(0xFF1E3A8A).withValues(alpha: 0.12),
-                      child: Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A))),
+                      child: Text(
+                        name.substring(0, 1).toUpperCase(),
+                        style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A)),
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -761,39 +788,41 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                          if (breed.isNotEmpty) Text(breed, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          if (breed.isNotEmpty)
+                            Text(breed, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                         ],
                       ),
                     ),
-                    Icon(selected ? Icons.check_circle : Icons.circle_outlined, color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF94A3B8)),
+                    Icon(
+                      selected ? Icons.check_circle : Icons.circle_outlined,
+                      color: selected ? const Color(0xFF1E3A8A) : const Color(0xFF94A3B8),
+                    ),
                   ],
                 ),
               ),
             );
           }),
         ],
-        const SizedBox(height: 18),
-        const Text('What are you adding? (Tap all that apply)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF334155))),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: categories.map((c) {
-            final selected = _selectedCategories.contains(c.$1);
-            return FilterChip(
-              label: Text(c.$2, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              selected: selected,
-              onSelected: (v) {
-                setState(() {
-                  if (v) {
-                    _selectedCategories.add(c.$1);
-                  } else if (_selectedCategories.length > 1) {
-                    _selectedCategories.remove(c.$1);
-                  }
-                });
-              },
-            );
-          }).toList(),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.auto_awesome, size: 18, color: Color(0xFF1E3A8A)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'No need to pick categories — upload your PDFs or gallery images on Step 2 and the app will automatically classify every field and check for matching dogs.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -840,26 +869,18 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       children: [
         _intakeOptionCard(
-          icon: Icons.camera_alt_rounded,
-          title: 'Scan Photo / Take Picture',
-          subtitle: 'AKC cert, OFA clearance, DNA report, or scorecard',
-          badge: 'AI Fill',
-          onTap: _extracting ? null : _captureFromCamera,
-        ),
-        const SizedBox(height: 10),
-        _intakeOptionCard(
           icon: Icons.upload_file_rounded,
-          title: 'Upload PDF or Saved File',
-          subtitle: 'Registration PDF, vet invoice, or screenshot',
-          badge: 'AI Fill',
-          onTap: _extracting ? null : _pickAndScanFile,
+          title: 'Upload PDF(s) or Gallery Image(s)',
+          subtitle: 'Select one or multiple files at once — AKC certs, OFA clearances, DNA reports, or scorecards',
+          badge: 'AI Auto-Sort',
+          onTap: _extracting ? null : _pickMultipleAndScan,
         ),
         if (widget.onOpenRegistryImport != null) ...[
           const SizedBox(height: 10),
           _intakeOptionCard(
             icon: Icons.link_rounded,
             title: 'Import from Registry or Web URL',
-            subtitle: 'AKC.org, OFA.org, K9-Data, UKC, Embark',
+            subtitle: 'AKC.org, OFA.org, K9-Data, UKC, ASCA, Embark',
             onTap: _extracting
                 ? null
                 : () {
@@ -872,10 +893,15 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         _intakeOptionCard(
           icon: Icons.keyboard_rounded,
           title: 'Enter Manually',
-          subtitle: 'Go straight to the clean form fields',
-          onTap: _extracting ? null : () => _goToStep(2),
+          subtitle: 'Go straight to the form fields',
+          onTap: _extracting
+              ? null
+              : () {
+                  _activeSections.addAll(['identification', 'pedigree', 'titles', 'health', 'notes']);
+                  _goToStep(2);
+                },
         ),
-                if (_scanWarning != null && !_extracting) ...[
+        if (_warnings.isNotEmpty && !_extracting) ...[
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(12),
@@ -885,7 +911,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               border: Border.all(color: const Color(0xFFFDE68A)),
             ),
             child: Text(
-              _scanWarning!,
+              _warnings.join('\n'),
               style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
             ),
           ),
@@ -903,11 +929,13 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Reading ${_scanFileName ?? 'document'}...',
+                  'Reading $_currentFileName (${_processedCount + 1} of $_totalFiles)...',
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF1E3A8A)),
                 ),
                 const SizedBox(height: 8),
-                const LinearProgressIndicator(),
+                LinearProgressIndicator(
+                  value: _totalFiles == 0 ? null : _processedCount / _totalFiles,
+                ),
               ],
             ),
           ),
@@ -927,7 +955,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -975,7 +1003,49 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       children: [
-        if (_scanWarning != null) ...[
+        if (_matchBanner != null) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _suggestedMismatch ? const Color(0xFFFFFBEB) : const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _suggestedMismatch ? const Color(0xFFFDE68A) : const Color(0xFFBFDBFE),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _matchBanner!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: _suggestedMismatch ? const Color(0xFF92400E) : const Color(0xFF1E3A8A),
+                  ),
+                ),
+                if (_suggestedMismatch && _suggestedDogId != null) ...[
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _isNewDog = false;
+                        _selectedDogId = _suggestedDogId;
+                        _suggestedMismatch = false;
+                        _applySelectedDogAsNameSourceOfTruth();
+                        _matchBanner = 'Switched target to ${_dogCallName(_selectedDogObj)}.';
+                      });
+                    },
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                    label: const Text('Switch to Matched Dog'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (_warnings.isNotEmpty) ...[
           Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
@@ -984,43 +1054,16 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFFDE68A)),
             ),
-            child: Text(_scanWarning!, style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600)),
-          ),
-        ],
-        if (_detectedExtraCategories.isNotEmpty) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF1E3A8A)),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text('Extra sections found in your document.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1E3A8A))),
-                ),
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _selectedCategories.addAll(_detectedExtraCategories);
-                      _detectedExtraCategories.clear();
-                    });
-                  },
-                  child: const Text('+ Add Section'),
-                ),
-              ],
+            child: Text(
+              _warnings.join('\n'),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
             ),
           ),
         ],
 
-        // Identification Card (Full-width fields so nothing truncates!)
         _sectionCard(
           title: 'Identification',
-          initiallyExpanded: _selectedCategories.contains('identification'),
+          initiallyExpanded: _activeSections.contains('identification'),
           children: [
             _labeledField(label: 'Call Name', controller: _callNameCtrl, hint: 'e.g. Juno', fieldKey: 'call_name'),
             const SizedBox(height: 10),
@@ -1069,18 +1112,17 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               ],
             ),
             const SizedBox(height: 10),
-            _labeledField(label: 'Coat Color / Marking', controller: _colorCtrls.first, hint: 'e.g. Light Golden', fieldKey: 'color'),
+            _labeledField(label: 'Coat Color / Marking', controller: _colorCtrl, hint: 'e.g. Light Golden', fieldKey: 'color'),
             const SizedBox(height: 10),
-            _labeledField(label: 'AKC / Registry / DNA #', controller: _registryCtrls.first, hint: 'e.g. SS44549402', fieldKey: 'registry'),
+            _labeledField(label: 'AKC / Registry / DNA #', controller: _registryCtrl, hint: 'e.g. SS44549402', fieldKey: 'registry'),
             const SizedBox(height: 10),
-            _labeledField(label: 'Microchip / Tattoo #', controller: _microchipCtrls.first, hint: '15-digit microchip #', fieldKey: 'microchip'),
+            _labeledField(label: 'Microchip / Tattoo #', controller: _microchipCtrl, hint: '15-digit microchip #', fieldKey: 'microchip'),
           ],
         ),
 
-        // Pedigree & Lineage Card (Full-width!)
         _sectionCard(
           title: 'Pedigree & Lineage',
-          initiallyExpanded: _selectedCategories.contains('pedigree'),
+          initiallyExpanded: _activeSections.contains('pedigree'),
           children: [
             _labeledField(label: 'Sire', controller: _sireCtrl, hint: 'Full registered name of sire', fieldKey: 'sire'),
             const SizedBox(height: 10),
@@ -1092,10 +1134,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           ],
         ),
 
-        // Titles Card
         _sectionCard(
           title: 'Titles & Event Results',
-          initiallyExpanded: _selectedCategories.contains('titles'),
+          initiallyExpanded: _activeSections.contains('titles'),
           children: [
             ..._titles.map((t) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -1103,11 +1144,13 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     children: [
                       _labeledField(label: 'Event / Club Name', controller: t.eventNameCtrl, hint: 'e.g. Virginia Kennel Club'),
                       const SizedBox(height: 8),
+                      _labeledField(label: 'Class / Element / Title', controller: t.classNameCtrl, hint: 'e.g. CCA'),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(child: _labeledField(label: 'Date', controller: t.eventDateCtrl, hint: 'YYYY-MM-DD')),
                           const SizedBox(width: 8),
-                          Expanded(child: _labeledField(label: 'Points / Legs', controller: t.pointsOrLegsCtrl, hint: 'e.g. 2 pts')),
+                          Expanded(child: _labeledField(label: 'Points / Score', controller: t.pointsOrLegsCtrl, hint: 'e.g. 2 pts')),
                         ],
                       ),
                     ],
@@ -1116,10 +1159,9 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           ],
         ),
 
-        // Health Card
         _sectionCard(
           title: 'Health, Clearances & Exams',
-          initiallyExpanded: _selectedCategories.contains('health'),
+          initiallyExpanded: _activeSections.contains('health'),
           children: [
             ..._healthItems.map((h) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -1142,12 +1184,11 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           ],
         ),
 
-        // Notes Card
         _sectionCard(
           title: 'Notes & Source Links',
-          initiallyExpanded: _selectedCategories.contains('notes'),
+          initiallyExpanded: _activeSections.contains('notes'),
           children: [
-            _labeledField(label: 'Note or Source URL', controller: _noteCtrls.first, hint: 'Add context or link...', maxLines: 3),
+            _labeledField(label: 'Extracted Summary / Notes', controller: _noteCtrl, hint: 'Add context or link...', maxLines: 4),
           ],
         ),
       ],
@@ -1198,7 +1239,12 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
               )
             : _step == 1
                 ? OutlinedButton.icon(
-                    onPressed: _extracting ? null : () => _goToStep(2),
+                    onPressed: _extracting
+                        ? null
+                        : () {
+                            _activeSections.addAll(['identification', 'pedigree', 'titles', 'health', 'notes']);
+                            _goToStep(2);
+                          },
                     icon: const Icon(Icons.keyboard_rounded),
                     label: const Text('Skip to Manual Entry', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                   )
