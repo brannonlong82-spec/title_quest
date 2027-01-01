@@ -893,7 +893,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Analyzing File ${(_processedCount + 1).clamp(1, _totalFiles)} of $_totalFiles',
+                        'Analyzing File ${(_totalFiles <= 0 ? 0 : (_processedCount + 1).clamp(1, _totalFiles))} of $_totalFiles',
                         style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF1E3A8A)),
                       ),
                     ),
@@ -1228,7 +1228,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'File ${(_processedCount + 1).clamp(1, _totalFiles)} of $_totalFiles',
+                      'File ${(_totalFiles <= 0 ? 0 : (_processedCount + 1).clamp(1, _totalFiles))} of $_totalFiles',
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
                     ),
                   ),
