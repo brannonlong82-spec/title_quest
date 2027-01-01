@@ -97,7 +97,7 @@ Future<void> showChangePasswordDialog(
                     });
 
                     try {
-                      await api.postJson('/api/v1/auth/change-password', <String, dynamic>{
+                      await api.postJson('/auth/change-password', <String, dynamic>{
                         'current_password': cur,
                         'new_password': next,
                       });
