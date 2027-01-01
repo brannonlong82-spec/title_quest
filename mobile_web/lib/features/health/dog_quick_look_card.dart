@@ -452,13 +452,8 @@ class DogQuickLookCard extends StatelessWidget {
     Color accent, {
     VoidCallback? onTap,
   }) {
-    final tile = Container(
+    final tileContent = Padding(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent.withValues(alpha: 0.28)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -490,11 +485,17 @@ class DogQuickLookCard extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return tile;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: tile,
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: tileContent,
+      ),
     );
   }
 }

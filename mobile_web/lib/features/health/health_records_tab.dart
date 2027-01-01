@@ -1405,6 +1405,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                     _titleCtrl.text = 'Annual Wellness Exam';
                     _formExpanded = true;
                   });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Opened Annual Wellness Exam form below — scroll down to save.'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 },
                 onAddVaccineTap: () {
                   setState(() {
@@ -1412,6 +1418,12 @@ class _HealthRecordsTabState extends State<HealthRecordsTab> {
                     _titleCtrl.text = 'Rabies (3-Year)';
                     _formExpanded = true;
                   });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Opened Rabies / Vaccine form below — scroll down to save.'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
                 },
                 onEditTap: () async {
                   final sex = _dogField(dog, 'sex', (x) => (x.sex ?? 'F').toString(), 'F');
