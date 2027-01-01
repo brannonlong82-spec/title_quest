@@ -115,32 +115,32 @@ Future<Uint8List> buildHealthRecordPdfBytes({
         : _readDogField(dog, 'date_of_birth'),
   );
   final weight = _sanitizePdfText(
-    _qlStr(quickLook, ['weight', 'weight_lbs']).isNotEmpty
-        ? _qlStr(quickLook, ['weight', 'weight_lbs'])
+    _qlStr(quickLook, ['latest_weight_lbs', 'weight', 'weight_lbs']).isNotEmpty
+        ? _qlStr(quickLook, ['latest_weight_lbs', 'weight', 'weight_lbs'])
         : _readDogField(dog, 'weight'),
   );
   final sireName = _sanitizePdfText(_readDogField(dog, 'sire_name'));
   final damName = _sanitizePdfText(_readDogField(dog, 'dam_name'));
 
   // Quick Look Insurance, Vet & Temperament
-  final insProvider = _sanitizePdfText(_qlStr(quickLook, ['insurance_provider', 'ins_provider']));
-  final insPolicy = _sanitizePdfText(_qlStr(quickLook, ['insurance_policy', 'policy_number', 'ins_policy']));
-  final insPhone = _sanitizePdfText(_qlStr(quickLook, ['insurance_phone', 'claims_phone', 'ins_phone']));
-  final insRenewal = _sanitizePdfText(_qlStr(quickLook, ['insurance_renewal', 'ins_renewal']));
-  final vetName = _sanitizePdfText(_qlStr(quickLook, ['vet_name', 'primary_vet', 'vet_clinic']));
-  final vetPhone = _sanitizePdfText(_qlStr(quickLook, ['vet_phone', 'clinic_phone']));
+  final insProvider = _sanitizePdfText(_qlStr(quickLook, ['pet_insurance_provider', 'insurance_provider', 'ins_provider']));
+  final insPolicy = _sanitizePdfText(_qlStr(quickLook, ['pet_insurance_policy_number', 'insurance_policy', 'policy_number', 'ins_policy']));
+  final insPhone = _sanitizePdfText(_qlStr(quickLook, ['pet_insurance_phone', 'insurance_phone', 'claims_phone', 'ins_phone']));
+  final insRenewal = _sanitizePdfText(_qlStr(quickLook, ['pet_insurance_renewal_date', 'insurance_renewal', 'ins_renewal']));
+  final vetName = _sanitizePdfText(_qlStr(quickLook, ['primary_vet_name', 'vet_name', 'primary_vet', 'vet_clinic']));
+  final vetPhone = _sanitizePdfText(_qlStr(quickLook, ['primary_vet_phone', 'vet_phone', 'clinic_phone']));
 
   final temperamentTags = <String>[
-    if (_qlStr(quickLook, ['people_friendly', 'temperament_people']).isNotEmpty)
-      'People: ${_sanitizePdfText(_qlStr(quickLook, ['people_friendly', 'temperament_people']))}',
-    if (_qlStr(quickLook, ['kids_friendly', 'temperament_kids']).isNotEmpty)
-      'Kids: ${_sanitizePdfText(_qlStr(quickLook, ['kids_friendly', 'temperament_kids']))}',
-    if (_qlStr(quickLook, ['dogs_friendly', 'temperament_dogs']).isNotEmpty)
-      'Dogs: ${_sanitizePdfText(_qlStr(quickLook, ['dogs_friendly', 'temperament_dogs']))}',
-    if (_qlStr(quickLook, ['cats_friendly', 'animals_friendly', 'temperament_animals']).isNotEmpty)
-      'Animals: ${_sanitizePdfText(_qlStr(quickLook, ['cats_friendly', 'animals_friendly', 'temperament_animals']))}',
-    if (_qlStr(quickLook, ['handling_notes', 'grooming_notes', 'sensitivity_notes']).isNotEmpty)
-      _sanitizePdfText(_qlStr(quickLook, ['handling_notes', 'grooming_notes', 'sensitivity_notes'])),
+    if (_qlStr(quickLook, ['temperament_people', 'people_friendly']).isNotEmpty)
+      'People: ${_sanitizePdfText(_qlStr(quickLook, ['temperament_people', 'people_friendly']))}',
+    if (_qlStr(quickLook, ['temperament_children', 'kids_friendly', 'temperament_kids']).isNotEmpty)
+      'Kids: ${_sanitizePdfText(_qlStr(quickLook, ['temperament_children', 'kids_friendly', 'temperament_kids']))}',
+    if (_qlStr(quickLook, ['temperament_dogs', 'dogs_friendly']).isNotEmpty)
+      'Dogs: ${_sanitizePdfText(_qlStr(quickLook, ['temperament_dogs', 'dogs_friendly']))}',
+    if (_qlStr(quickLook, ['temperament_other_animals', 'cats_friendly', 'animals_friendly', 'temperament_animals']).isNotEmpty)
+      'Animals: ${_sanitizePdfText(_qlStr(quickLook, ['temperament_other_animals', 'cats_friendly', 'animals_friendly', 'temperament_animals']))}',
+    if (_qlStr(quickLook, ['temperament_notes', 'handling_notes', 'grooming_notes', 'sensitivity_notes']).isNotEmpty)
+      _sanitizePdfText(_qlStr(quickLook, ['temperament_notes', 'handling_notes', 'grooming_notes', 'sensitivity_notes'])),
   ];
 
   final now = DateTime.now().toLocal();
@@ -372,7 +372,7 @@ Future<Uint8List> buildHealthRecordPdfBytes({
                   final cert = _sanitizePdfText((rec['cert_number'] ?? '').toString());
                   final examDate = _sanitizePdfText((rec['administered_date'] ?? '').toString());
                   final due = _sanitizePdfText((rec['next_due_date'] ?? '').toString());
-                  final rawNotes = _sanitizePdfText((rec['notes'] ?? '').toString().replaceAll('\n', ' | '));
+                  final rawNotes = _sanitizePdfText((rec['notes'] ?? '').toString().replaceAll(RegExp(r'Imported from .*?\(ocr_document\)\s*', caseSensitive: false), '').replaceAll('\n', ' | ')).trim();
                   return [
                     title.isEmpty ? '-' : title,
                     result.isEmpty ? 'N/A' : result,
