@@ -545,11 +545,19 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
   Future<void> _pickMultipleAndScan() async {
     try {
-      final files = await FilePicker.pickFiles(
+      final pickedFiles = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'txt'],
       );
-      if (files.isEmpty) return;
+      if (pickedFiles.isEmpty) return;
+
+      const int maxFilesPerBatch = 15;
+      final files = pickedFiles.length > maxFilesPerBatch
+          ? pickedFiles.sublist(0, maxFilesPerBatch)
+          : pickedFiles;
+      final String? batchCapWarning = pickedFiles.length > maxFilesPerBatch
+          ? 'Selected ${pickedFiles.length} files — processing the first $maxFilesPerBatch in this batch. Upload the rest next!'
+          : null;
 
       for (final d in _drafts) {
         d.dispose();
@@ -574,6 +582,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       setState(() {
         _drafts.clear();
         _warnings.clear();
+        if (batchCapWarning != null) _warnings.add(batchCapWarning);
         _extracting = true;
         _processedCount = 0;
         _totalFiles = files.length;
