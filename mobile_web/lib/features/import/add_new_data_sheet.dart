@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class _TitleEntryDraft {
       };
 
   void dispose() {
+    _etaTimer?.cancel();
     eventNameCtrl.dispose();
     eventDateCtrl.dispose();
     classNameCtrl.dispose();
@@ -95,6 +97,7 @@ class _HealthEntryDraft {
       };
 
   void dispose() {
+    _etaTimer?.cancel();
     titleCtrl.dispose();
     resultCtrl.dispose();
     regNumCtrl.dispose();
@@ -186,6 +189,7 @@ class _DogBatchDraft {
   }
 
   void dispose() {
+    _etaTimer?.cancel();
     callNameCtrl.dispose();
     regNameCtrl.dispose();
     breedCtrl.dispose();
@@ -238,6 +242,13 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   int _processedCount = 0;
   int _totalFiles = 0;
   String _currentFileName = '';
+  String _currentStage = '';
+  double _currentFileProgress = 0.0;
+  DateTime? _batchStartedAt;
+  DateTime? _currentFileStartedAt;
+  Timer? _etaTimer;
+  int _elapsedSeconds = 0;
+  final List<double> _completedFileDurations = [];
   final List<String> _warnings = [];
   final List<_DogBatchDraft> _drafts = [];
 
@@ -246,6 +257,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
   @override
   void dispose() {
+    _etaTimer?.cancel();
     _pageCtrl.dispose();
     for (final d in _drafts) {
       d.dispose();
@@ -454,6 +466,26 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     }
   }
 
+  String _formatEta() {
+    final remainingFiles = (_totalFiles - _processedCount).clamp(0, _totalFiles);
+    if (remainingFiles == 0) return 'Finishing up...';
+
+    final avgPerFile = _completedFileDurations.isNotEmpty
+        ? _completedFileDurations.reduce((a, b) => a + b) / _completedFileDurations.length
+        : 5.5;
+
+    final currentElapsed = _currentFileStartedAt != null
+        ? DateTime.now().difference(_currentFileStartedAt!).inMilliseconds / 1000.0
+        : 0.0;
+    final currentRem = (avgPerFile - currentElapsed).clamp(0.5, avgPerFile);
+    final totalRemSec = (currentRem + (remainingFiles - 1) * avgPerFile).ceil();
+
+    if (totalRemSec < 60) return '~$totalRemSec sec left';
+    final mins = totalRemSec ~/ 60;
+    final secs = totalRemSec % 60;
+    return '~${mins}m ${secs}s left';
+  }
+
   Future<void> _pickMultipleAndScan() async {
     try {
       final files = await FilePicker.pickFiles(
@@ -466,17 +498,40 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         d.dispose();
       }
 
+      _etaTimer?.cancel();
+      _completedFileDurations.clear();
+      _batchStartedAt = DateTime.now();
+      _elapsedSeconds = 0;
+      _etaTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _extracting) {
+          setState(() {
+            _elapsedSeconds = DateTime.now().difference(_batchStartedAt!).inSeconds;
+            // Smoothly creep current-file bar toward 88% while waiting on AI response
+            if (_currentFileProgress >= 0.35 && _currentFileProgress < 0.88) {
+              _currentFileProgress = (_currentFileProgress + 0.06).clamp(0.0, 0.88);
+            }
+          });
+        }
+      });
+
       setState(() {
         _drafts.clear();
         _warnings.clear();
         _extracting = true;
         _processedCount = 0;
         _totalFiles = files.length;
+        _currentStage = 'Preparing files...';
+        _currentFileProgress = 0.05;
       });
 
       for (final file in files) {
         if (!mounted) return;
-        setState(() => _currentFileName = file.name);
+        _currentFileStartedAt = DateTime.now();
+        setState(() {
+          _currentFileName = file.name;
+          _currentStage = 'Reading file bytes...';
+          _currentFileProgress = 0.15;
+        });
 
         List<int>? bytes;
         try {
@@ -493,6 +548,10 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
 
         final ext = (file.extension ?? 'jpg').toLowerCase();
         final mime = _inferMime(ext);
+        setState(() {
+          _currentStage = 'Analyzing with AI...';
+          _currentFileProgress = 0.40;
+        });
         final b64 = base64Encode(bytes);
 
         try {
@@ -526,12 +585,21 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           _warnings.add('${file.name}: ${e.toString().replaceFirst('Exception: ', '')}');
         }
 
+        if (_currentFileStartedAt != null) {
+          final dur = DateTime.now().difference(_currentFileStartedAt!).inMilliseconds / 1000.0;
+          _completedFileDurations.add(dur);
+        }
         if (mounted) {
-          setState(() => _processedCount++);
+          setState(() {
+            _currentStage = 'Done';
+            _currentFileProgress = 1.0;
+            _processedCount++;
+          });
         }
       }
 
       if (!mounted) return;
+      _etaTimer?.cancel();
       setState(() => _extracting = false);
 
       if (_drafts.isEmpty) {
@@ -731,22 +799,85 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
         if (_extracting) ...[
           const SizedBox(height: 18),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Scanning $_currentFileName (${_processedCount + 1} of $_totalFiles)...',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF1E3A8A)),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Color(0xFF1E3A8A)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Analyzing File ${(_processedCount + 1).clamp(1, _totalFiles)} of $_totalFiles',
+                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF1E3A8A)),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: Text(
+                        _formatEta(),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: _totalFiles == 0 ? null : _processedCount / _totalFiles,
+                const SizedBox(height: 10),
+                Text(
+                  '${(_totalFiles - _processedCount).clamp(0, _totalFiles)} remaining • Elapsed: ${_elapsedSeconds}s',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    minHeight: 8,
+                    value: _totalFiles == 0
+                        ? null
+                        : ((_processedCount + _currentFileProgress) / _totalFiles).clamp(0.0, 1.0),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Current: $_currentFileName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          minHeight: 5,
+                          value: _currentFileProgress.clamp(0.0, 1.0),
+                          color: const Color(0xFF0F766E),
+                          backgroundColor: const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${(_currentFileProgress * 100).round()}% • $_currentStage',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F766E)),
+                    ),
+                  ],
                 ),
               ],
             ),
