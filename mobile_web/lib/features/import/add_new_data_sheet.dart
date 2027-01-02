@@ -560,7 +560,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
             _warnings.add('Batch cap reached ($maxFilesPerBatch files max). Upload the rest next!');
             break;
           }
-          final alreadyAdded = _stagedFiles.any((x) => x.name == f.name && x.size == f.size);
+          final alreadyAdded = _stagedFiles.any((x) => x.name == f.name);
           if (!alreadyAdded) _stagedFiles.add(f);
         }
       });
@@ -576,7 +576,6 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   Future<void> _startQueuedScan() async {
     if (_stagedFiles.isEmpty) return;
     final files = List<PlatformFile>.from(_stagedFiles);
-    try {
     try {
 
 
