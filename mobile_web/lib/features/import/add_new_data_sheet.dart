@@ -248,6 +248,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
   int _elapsedSeconds = 0;
   final List<double> _completedFileDurations = [];
   final List<String> _warnings = [];
+  final List<PlatformFile> _stagedFiles = [];
   final List<_DogBatchDraft> _drafts = [];
 
   int _uidSeq = 1;
@@ -543,7 +544,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
     source.dispose();
   }
 
-  Future<void> _pickMultipleAndScan() async {
+  Future<void> _addFilesToQueue() async {
     try {
       final pickedFiles = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -552,12 +553,32 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       if (pickedFiles.isEmpty) return;
 
       const int maxFilesPerBatch = 15;
-      final files = pickedFiles.length > maxFilesPerBatch
-          ? pickedFiles.sublist(0, maxFilesPerBatch)
-          : pickedFiles;
-      final String? batchCapWarning = pickedFiles.length > maxFilesPerBatch
-          ? 'Selected ${pickedFiles.length} files — processing the first $maxFilesPerBatch in this batch. Upload the rest next!'
-          : null;
+      setState(() {
+        _warnings.clear();
+        for (final f in pickedFiles) {
+          if (_stagedFiles.length >= maxFilesPerBatch) {
+            _warnings.add('Batch cap reached ($maxFilesPerBatch files max). Upload the rest next!');
+            break;
+          }
+          final alreadyAdded = _stagedFiles.any((x) => x.name == f.name && x.size == f.size);
+          if (!alreadyAdded) _stagedFiles.add(f);
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _warnings.add('Could not open files: ${e.toString().replaceFirst('Exception: ', '')}');
+        });
+      }
+    }
+  }
+
+  Future<void> _startQueuedScan() async {
+    if (_stagedFiles.isEmpty) return;
+    final files = List<PlatformFile>.from(_stagedFiles);
+    try {
+    try {
+
 
       for (final d in _drafts) {
         d.dispose();
@@ -582,7 +603,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
       setState(() {
         _drafts.clear();
         _warnings.clear();
-        if (batchCapWarning != null) _warnings.add(batchCapWarning);
+
         _extracting = true;
         _processedCount = 0;
         _totalFiles = files.length;
@@ -842,7 +863,7 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           title: 'Upload PDF(s) or Gallery Image(s)',
           subtitle: 'Drop files for one or multiple dogs at once — certificates, OFA forms, DNA reports, and scorecards',
           badge: 'Batch AI Sort',
-          onTap: _extracting ? null : _pickMultipleAndScan,
+          onTap: _extracting ? null : _addFilesToQueue,
         ),
         if (widget.onOpenRegistryImport != null) ...[
           const SizedBox(height: 10),
@@ -865,6 +886,59 @@ class _AddNewDataSheetState extends State<AddNewDataSheet> {
           subtitle: 'Add or update a single dog without files',
           onTap: _extracting ? null : _startManualEntry,
         ),
+        if (_stagedFiles.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Staged Files (${_stagedFiles.length}/15)',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: Color(0xFF1E3A8A)),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _extracting ? null : () => setState(() => _stagedFiles.clear()),
+                      child: const Text('Clear All', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+                ..._stagedFiles.map((f) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.insert_drive_file_outlined, size: 18, color: Color(0xFF1E3A8A)),
+                      title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      trailing: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () => setState(() => _stagedFiles.remove(f)),
+                      ),
+                    )),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: FilledButton.icon(
+                    onPressed: _extracting ? null : _startQueuedScan,
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: Text(
+                      'Analyze ${_stagedFiles.length} ${_stagedFiles.length == 1 ? "File" : "Files"}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (_warnings.isNotEmpty && !_extracting) ...[
           const SizedBox(height: 14),
           Container(
