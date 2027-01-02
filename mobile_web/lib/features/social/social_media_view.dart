@@ -71,15 +71,6 @@ class _SocialMediaViewState extends State<SocialMediaView> {
       color: Color(0xFF0F172A),
     ),
     _PlatformDef(
-      id: 'reddit',
-      label: 'Reddit',
-      hint: 'u/yourhandle or r/subreddit',
-      connectUrl: 'https://www.reddit.com/',
-      postUrl: 'https://www.reddit.com/submit',
-      icon: Icons.forum_outlined,
-      color: Color(0xFFFF4500),
-    ),
-    _PlatformDef(
       id: 'bluesky',
       label: 'Bluesky',
       hint: '@yourhandle.bsky.social',
